@@ -3,17 +3,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowUp, Bot, Check, ChevronDown, CircleHelp, CircleUserRound, Command,
-  Compass, LogOut, MessageSquarePlus, Plus, Settings2, ShieldCheck, Sparkles,
-  WandSparkles, X
+  FolderKanban, FolderPlus, LogOut, MessageSquarePlus, Plus, Settings2,
+  ShieldCheck, Sparkles, Trash2, WandSparkles, X, SlidersHorizontal,
+  Layers3, Palette, Search, ToggleLeft, ToggleRight, Pencil, ArrowLeft
 } from "lucide-react";
 
 type Message = { role: "user" | "assistant"; content: string };
 type Me = { id: string; username: string; avatar: string | null; plan: string; credits: number; dailyCredits: number; requestsRemaining: number; isAdmin: boolean } | null;
+type Category = { id: string; name: string; color: string };
+type Project = { id: string; title: string; description: string; categoryId: string | null; category: Category | null; updatedAt: string; _count?: { messages: number } };
+type Skill = { id: string; name: string; description: string; instructions: string; enabled: boolean };
+type Preferences = { theme: string; accent: string; enterToSend: boolean; compactMode: boolean; showSuggestions: boolean };
 
+const defaults: Preferences = { theme: "dark", accent: "blue", enterToSend: true, compactMode: false, showSuggestions: true };
 const starters = [
-  { icon: Compass, title: "Explore an idea", prompt: "Help me explore and develop an idea." },
+  { icon: Sparkles, title: "Explore an idea", prompt: "Help me explore and develop an idea." },
   { icon: WandSparkles, title: "Create something", prompt: "Help me create something thoughtful and original." },
-  { icon: Command, title: "Build with code", prompt: "Help me plan, write, or debug some code." },
+  { icon: Command, title: "Build with code", prompt: "Help me plan, write, or debug some code." }
 ];
 
 export default function Home() {
@@ -22,9 +28,27 @@ export default function Home() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
+  const [view, setView] = useState<"chat" | "projects" | "skills" | "settings">("chat");
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [skills, setSkills] = useState<Skill[]>([]);
+  const [preferences, setPreferences] = useState<Preferences>(defaults);
+  const [selectedProject, setSelectedProject] = useState<Project | null>(null);
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [projectTitle, setProjectTitle] = useState("");
+  const [projectDescription, setProjectDescription] = useState("");
+  const [projectCategory, setProjectCategory] = useState("");
+  const [categoryName, setCategoryName] = useState("");
+  const [skillName, setSkillName] = useState("");
+  const [skillDescription, setSkillDescription] = useState("");
+  const [skillInstructions, setSkillInstructions] = useState("");
+  const [skillSearch, setSkillSearch] = useState("");
+  const [showProjectForm, setShowProjectForm] = useState(false);
+  const [showCategoryForm, setShowCategoryForm] = useState(false);
+  const [showSkillForm, setShowSkillForm] = useState(false);
+  const [notice, setNotice] = useState("");
   const [plans, setPlans] = useState<any[]>([]);
   const [prompt, setPrompt] = useState("");
-  const [notice, setNotice] = useState("");
   const [planName, setPlanName] = useState("Pro");
   const [planCredits, setPlanCredits] = useState("50");
   const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
@@ -38,8 +62,20 @@ export default function Home() {
     const d = await r.json();
     setMe(d.user);
   }, []);
+  const loadWorkspace = useCallback(async () => {
+    const r = await fetch("/api/workspace", { cache: "no-store" });
+    if (!r.ok) return;
+    const d = await r.json();
+    setCategories(d.categories || []); setProjects(d.projects || []); setSkills(d.skills || []);
+  }, []);
+  const loadSettings = useCallback(async () => {
+    const r = await fetch("/api/settings", { cache: "no-store" });
+    if (r.ok) { const d = await r.json(); setPreferences({ ...defaults, ...d.settings }); }
+  }, []);
 
   useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => { if (me) { loadWorkspace(); loadSettings(); } }, [me, loadWorkspace, loadSettings]);
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
   const loadAdmin = useCallback(async () => {
     const r = await fetch("/api/admin", { cache: "no-store" });
     const d = await r.json();
@@ -47,28 +83,52 @@ export default function Home() {
     setPlans(d.plans); setPrompt(d.systemPrompt); setUserCount(d.users); setRequestCount(d.requests); setNotice("");
   }, []);
   useEffect(() => {
-    const sync = () => {
-      const open = location.hash === "#admin";
-      setAdminOpen(open);
-      if (open) loadAdmin();
-    };
+    const sync = () => { const open = location.hash === "#admin"; setAdminOpen(open); if (open) loadAdmin(); };
     sync(); window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
   }, [loadAdmin]);
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
 
-  const openAdmin = () => {
-    setAdminOpen(true);
-    if (location.hash !== "#admin") location.hash = "admin";
-    else loadAdmin();
+  const openAdmin = () => { setAdminOpen(true); if (location.hash !== "#admin") location.hash = "admin"; else loadAdmin(); };
+  const go = (next: "chat" | "projects" | "skills" | "settings") => { setView(next); setAdminOpen(false); if (location.hash) history.replaceState(null, "", location.pathname); };
+  const savePreference = async (key: keyof Preferences, value: string | boolean) => {
+    const next = { ...preferences, [key]: value }; setPreferences(next);
+    const r = await fetch("/api/settings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [key]: value }) });
+    if (!r.ok) setNotice("Could not save that preference.");
   };
+  const createCategory = async () => {
+    const r = await fetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "category", name: categoryName }) });
+    const d = await r.json(); if (!r.ok) { setNotice(d.error); return; }
+    setCategoryName(""); setShowCategoryForm(false); setNotice("Category created."); loadWorkspace();
+  };
+  const createProject = async () => {
+    const r = await fetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "project", title: projectTitle, description: projectDescription, categoryId: projectCategory || null }) });
+    const d = await r.json(); if (!r.ok) { setNotice(d.error); return; }
+    setProjectTitle(""); setProjectDescription(""); setProjectCategory(""); setShowProjectForm(false); setNotice("Project created."); loadWorkspace();
+  };
+  const createSkill = async () => {
+    const r = await fetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "skill", name: skillName, description: skillDescription, instructions: skillInstructions }) });
+    const d = await r.json(); if (!r.ok) { setNotice(d.error); return; }
+    setSkillName(""); setSkillDescription(""); setSkillInstructions(""); setShowSkillForm(false); setNotice("Skill added to your library."); loadWorkspace();
+  };
+  const removeItem = async (type: string, id: string) => {
+    if (!confirm("Delete this " + type + "? This cannot be undone.")) return;
+    const r = await fetch("/api/workspace?id=" + encodeURIComponent(id) + "&type=" + type, { method: "DELETE" });
+    if (r.ok) { if (selectedProject?.id === id) setSelectedProject(null); loadWorkspace(); }
+    else setNotice("Could not delete this item.");
+  };
+  const toggleSkill = async (skill: Skill) => {
+    const r = await fetch("/api/workspace", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "skill", id: skill.id, enabled: !skill.enabled }) });
+    if (r.ok) loadWorkspace();
+  };
+
   const send = async () => {
     const text = input.trim();
     if (!text || busy || !me) return;
     const next = [...messages, { role: "user" as const, content: text }];
     setMessages([...next, { role: "assistant", content: "" }]); setInput(""); setBusy(true);
     try {
-      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: next }) });
+      const enabledSkills = skills.filter(s => s.enabled).map(s => s.id);
+      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: next, skillIds: enabledSkills, projectId: selectedProject?.id || null }) });
       if (!response.ok || !response.body) {
         const error = await response.json().catch(() => ({ error: "Request failed." }));
         setMessages([...next, { role: "assistant", content: error.error || "Something went wrong." }]);
@@ -83,6 +143,8 @@ export default function Home() {
           }
           setMessages([...next, { role: "assistant", content: answer }]);
         }
+        if (buffer.startsWith("data: ") && buffer !== "data: [DONE]") { try { const data = JSON.parse(buffer.slice(6)); answer += data.choices?.[0]?.delta?.content || ""; } catch {} }
+        setMessages([...next, { role: "assistant", content: answer }]);
       }
     } catch { setMessages([...next, { role: "assistant", content: "Unable to reach Aivink. Please try again." }]); }
     finally { setBusy(false); refresh(); }
@@ -98,34 +160,32 @@ export default function Home() {
     else setNotice(d.error || "Could not save plan.");
   };
 
-  return <main className="app-shell">
+  return <main className={"app-shell theme-" + preferences.theme + " accent-" + preferences.accent + (preferences.compactMode ? " compact" : "")}>
     <aside className="sidebar">
-      <a className="brand" href="/" aria-label="Aivink home"><span className="brand-symbol">a</span><span className="brand-name">aivink</span></a>
-      <button className="new-chat" onClick={() => { setMessages([]); setInput(""); inputRef.current?.focus(); }}><MessageSquarePlus size={17}/> <span>New chat</span><span className="shortcut">⌘ K</span></button>
-      <div className="sidebar-section"><span className="sidebar-label">WORKSPACE</span><button className="side-link active"><MessageSquarePlus size={16}/> Chat</button></div>
+      <a className="brand" href="/" aria-label="Aivink home"><span className="brand-name">aivink<span className="brand-period">.</span></span></a>
+      <div className="brand-tagline">THE FREE ENDPOINT WE ALL SHARE</div>
+      <button className="new-chat" onClick={() => { setMessages([]); setSelectedProject(null); go("chat"); setInput(""); inputRef.current?.focus(); }}><MessageSquarePlus size={17}/> <span>New chat</span><span className="shortcut">⌘ K</span></button>
+      <div className="sidebar-section"><span className="sidebar-label">WORKSPACE</span>
+        <button className={"side-link " + (view === "chat" ? "active" : "")} onClick={() => go("chat")}><MessageSquarePlus size={16}/> Chat</button>
+        <button className={"side-link " + (view === "projects" ? "active" : "")} onClick={() => go("projects")}><FolderKanban size={16}/> Projects <span className="nav-count">{projects.length || ""}</span></button>
+        <button className={"side-link " + (view === "skills" ? "active" : "")} onClick={() => go("skills")}><Layers3 size={16}/> Skills <span className="nav-count">{skills.length || ""}</span></button>
+      </div>
       <div className="sidebar-spacer"/>
       <div className="sidebar-foot">
+        <button className={"side-link " + (view === "settings" ? "active" : "")} onClick={() => go("settings")}><Settings2 size={16}/> Settings</button>
         <a className="side-link" href="https://aivink.xyz" target="_blank" rel="noreferrer"><CircleHelp size={16}/> Help & about</a>
-        {me ? <div className="account-card">
-          <div className="avatar">{me.avatar ? <img src={me.avatar} alt=""/> : <CircleUserRound size={18}/>}</div>
-          <div className="account-info"><b>{me.username}</b><small>{me.plan} plan</small></div>
-          <button className="quiet-icon" title="Sign out" onClick={async()=>{await fetch("/api/auth/logout",{method:"POST"});setMe(null);setMessages([]);}}><LogOut size={16}/></button>
-        </div> : <a className="discord-button" href="/api/auth/discord">Continue with Discord</a>}
+        {me ? <div className="account-card"><div className="avatar">{me.avatar ? <img src={me.avatar} alt=""/> : <CircleUserRound size={18}/>}</div><div className="account-info"><b>{me.username}</b><small>{me.plan} plan</small></div><button className="quiet-icon" title="Sign out" onClick={async()=>{await fetch("/api/auth/logout",{method:"POST"});setMe(null);setMessages([]);}}><LogOut size={16}/></button></div> : <a className="discord-button" href="/api/auth/discord">Continue with Discord</a>}
       </div>
     </aside>
 
     <section className="main-panel">
       <header className="topbar">
-        <div className="topbar-left"><span className="mobile-brand">aivink</span><span className="workspace-title">AI workspace</span><span className="topbar-divider">/</span><button className="model-select">Aivink Agent <ChevronDown size={14}/></button></div>
-        <div className="top-actions">
-          {me && <div className="credit-balance"><span className="credit-dot"/><b>{me.credits.toFixed(2)}</b><span>credits</span></div>}
-          {me?.isAdmin && <button className="quiet-icon" title="Administration" onClick={openAdmin}><ShieldCheck size={18}/></button>}
-          {!me && <a className="top-signin" href="/api/auth/discord">Sign in <ArrowUp size={14}/></a>}
-        </div>
+        <div className="topbar-left"><span className="mobile-brand">aivink<span>.</span></span><span className="workspace-title">Workspace</span><span className="topbar-divider">/</span><span className="current-view">{adminOpen ? "Administration" : view[0].toUpperCase() + view.slice(1)}</span>{selectedProject && view === "chat" && <><span className="topbar-divider">/</span><span className="current-project">{selectedProject.title}</span></>}</div>
+        <div className="top-actions">{me && <div className="credit-balance"><span className="credit-dot"/><b>{me.credits.toFixed(2)}</b><span>credits</span></div>}{me?.isAdmin && <button className="quiet-icon" title="Administration" onClick={openAdmin}><ShieldCheck size={18}/></button>}{!me && <a className="top-signin" href="/api/auth/discord">Sign in <ArrowUp size={14}/></a>}</div>
       </header>
 
       {adminOpen ? <div className="admin-wrap">
-        <div className="admin-head"><div><span className="eyebrow">AIVINK / ADMIN</span><h1>Control center</h1><p>Manage access, usage allowances, and agent behavior.</p></div><button className="secondary" onClick={()=>{setAdminOpen(false);location.hash="";}}> <X size={15}/> Close</button></div>
+        <div className="admin-head"><div><span className="eyebrow">AIVINK / ADMIN</span><h1>Control center</h1><p>Manage access, usage allowances, and agent behavior.</p></div><button className="secondary" onClick={()=>{setAdminOpen(false);location.hash="";}}><X size={15}/> Close</button></div>
         <div className="stats"><div><small>Registered users</small><b>{userCount.toLocaleString()}</b></div><div><small>Successful requests</small><b>{requestCount.toLocaleString()}</b></div><div><small>Daily reset</small><b>00:00 PHT</b></div></div>
         <div className="admin-grid">
           <section className="panel"><div className="panel-heading"><div><h2>Plans & allowances</h2><p>Daily credits reset at midnight Philippine Time. 1 credit = 50 requests.</p></div><Settings2 size={18}/></div>
@@ -134,18 +194,33 @@ export default function Home() {
           </section>
           <section className="panel"><div className="panel-heading"><div><h2>Global system prompt</h2><p>Prepended to every agent conversation.</p></div><Bot size={18}/></div><textarea value={prompt} onChange={e=>setPrompt(e.target.value)} rows={12}/><button className="primary" onClick={savePrompt}><Check size={15}/> Save changes</button></section>
         </div>{notice && <p className="notice">{notice}</p>}
+      </div> : view === "projects" ? <div className="page-wrap">
+        <div className="page-heading"><div><span className="eyebrow">YOUR WORKSPACE</span><h1>Projects</h1><p>Keep related work, context, and conversations organized.</p></div><button className="primary" onClick={()=>setShowProjectForm(!showProjectForm)}><Plus size={16}/> New project</button></div>
+        {showProjectForm && <section className="form-panel"><div className="form-title"><h2>Create a project</h2><button className="quiet-icon" onClick={()=>setShowProjectForm(false)}><X size={17}/></button></div><input value={projectTitle} onChange={e=>setProjectTitle(e.target.value)} placeholder="Project name" maxLength={80}/><textarea value={projectDescription} onChange={e=>setProjectDescription(e.target.value)} placeholder="What are you working on? (optional)" rows={3}/><select value={projectCategory} onChange={e=>setProjectCategory(e.target.value)}><option value="">No category</option>{categories.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select><div className="form-actions"><button className="secondary" onClick={()=>setShowProjectForm(false)}>Cancel</button><button className="primary" onClick={createProject} disabled={!projectTitle.trim()}>Create project</button></div></section>}
+        <div className="category-toolbar"><div className="filter-pills"><button className={categoryFilter==="all"?"selected":""} onClick={()=>setCategoryFilter("all")}>All projects <span>{projects.length}</span></button>{categories.map(c=><button key={c.id} className={categoryFilter===c.id?"selected":""} onClick={()=>setCategoryFilter(c.id)}><i style={{background:c.color}}/>{c.name}</button>)}</div><button className="secondary" onClick={()=>setShowCategoryForm(!showCategoryForm)}><FolderPlus size={15}/> Category</button></div>
+        {showCategoryForm && <div className="inline-create"><input value={categoryName} onChange={e=>setCategoryName(e.target.value)} placeholder="New category name" maxLength={32}/><button className="primary" onClick={createCategory} disabled={!categoryName.trim()}>Add category</button></div>}
+        <div className="project-grid">{projects.filter(p=>categoryFilter==="all"||p.categoryId===categoryFilter).map(p=><article className="project-card" key={p.id}><div className="project-card-top"><span className="project-folder"><FolderKanban size={18}/></span><button className="quiet-icon" title="Delete project" onClick={()=>removeItem("project",p.id)}><Trash2 size={15}/></button></div><h3>{p.title}</h3><p>{p.description || "No project description yet."}</p><div className="project-card-foot">{p.category ? <span className="category-tag"><i style={{background:p.category.color}}/>{p.category.name}</span> : <span className="muted-tag">Uncategorized</span>}<span>{new Date(p.updatedAt).toLocaleDateString()}</span></div><button className="project-open" onClick={()=>{setSelectedProject(p);setMessages([]);go("chat");}}>Open workspace <ArrowUp size={14}/></button></article>)}</div>
+        {projects.length===0 && <div className="empty-state"><FolderKanban size={28}/><h2>Your projects start here</h2><p>Create a project to group related work and keep your workspace organized.</p><button className="primary" onClick={()=>setShowProjectForm(true)}><Plus size={15}/> Create your first project</button></div>}
+        {notice && <p className="notice">{notice}</p>}
+      </div> : view === "skills" ? <div className="page-wrap">
+        <div className="page-heading"><div><span className="eyebrow">PERSONALIZE YOUR AGENT</span><h1>Skills</h1><p>Give Aivink reusable instructions for the way you work.</p></div><button className="primary" onClick={()=>setShowSkillForm(!showSkillForm)}><Plus size={16}/> Add skill</button></div>
+        {showSkillForm && <section className="form-panel"><div className="form-title"><h2>Create a skill</h2><button className="quiet-icon" onClick={()=>setShowSkillForm(false)}><X size={17}/></button></div><input value={skillName} onChange={e=>setSkillName(e.target.value)} placeholder="Skill name" maxLength={48}/><input value={skillDescription} onChange={e=>setSkillDescription(e.target.value)} placeholder="Short description (optional)" maxLength={240}/><textarea value={skillInstructions} onChange={e=>setSkillInstructions(e.target.value)} placeholder="Instructions for the assistant. Explain the task, rules, preferred format, and constraints…" rows={7}/><div className="form-actions"><button className="secondary" onClick={()=>setShowSkillForm(false)}>Cancel</button><button className="primary" onClick={createSkill} disabled={!skillName.trim()||!skillInstructions.trim()}>Save skill</button></div></section>}
+        <div className="skill-toolbar"><div className="search-field"><Search size={15}/><input value={skillSearch} onChange={e=>setSkillSearch(e.target.value)} placeholder="Search your skills"/></div><span className="subtle">{skills.filter(s=>s.enabled).length} enabled</span></div>
+        <div className="skill-list">{skills.filter(s=>(s.name+" "+s.description).toLowerCase().includes(skillSearch.toLowerCase())).map(s=><article className="skill-card" key={s.id}><div className="skill-symbol"><WandSparkles size={18}/></div><div className="skill-details"><h3>{s.name}</h3><p>{s.description || s.instructions.slice(0,130)}</p><span>{s.enabled?"Available to the agent":"Disabled"}</span></div><button className="toggle-button" onClick={()=>toggleSkill(s)} aria-label={s.enabled?"Disable skill":"Enable skill"}>{s.enabled?<ToggleRight size={27}/>:<ToggleLeft size={27}/>}</button><button className="quiet-icon" title="Delete skill" onClick={()=>removeItem("skill",s.id)}><Trash2 size={15}/></button></article>)}</div>
+        {skills.length===0 && <div className="empty-state"><Layers3 size={28}/><h2>Build your own skills</h2><p>Skills are reusable instructions that shape how Aivink handles specific tasks.</p><button className="primary" onClick={()=>setShowSkillForm(true)}><Plus size={15}/> Create a skill</button></div>}
+        {notice && <p className="notice">{notice}</p>}
+      </div> : view === "settings" ? <div className="page-wrap settings-wrap">
+        <div className="page-heading"><div><span className="eyebrow">PREFERENCES</span><h1>Settings</h1><p>Configure how your Aivink workspace behaves.</p></div></div>
+        <section className="settings-section"><div className="settings-section-title"><Palette size={18}/><div><h2>Appearance</h2><p>Choose the look and feel of your workspace.</p></div></div><div className="setting-row"><div><b>Theme</b><small>Choose your preferred color mode.</small></div><select value={preferences.theme} onChange={e=>savePreference("theme",e.target.value)}><option value="dark">Dark</option><option value="light">Light</option><option value="system">System default</option></select></div><div className="setting-row"><div><b>Accent color</b><small>Set the interface highlight color.</small></div><select value={preferences.accent} onChange={e=>savePreference("accent",e.target.value)}><option value="blue">Aivink blue</option><option value="violet">Violet</option><option value="green">Emerald</option></select></div></section>
+        <section className="settings-section"><div className="settings-section-title"><SlidersHorizontal size={18}/><div><h2>Chat preferences</h2><p>Adjust the message composer and workspace density.</p></div></div>{([{key:"enterToSend",title:"Enter to send",desc:"Press Enter to send. Shift + Enter creates a new line."},{key:"compactMode",title:"Compact layout",desc:"Reduce spacing across chat and workspace panels."},{key:"showSuggestions",title:"Show prompt suggestions",desc:"Display starter prompts when opening a new chat."}] as const).map(item=><div className="setting-row" key={item.key}><div><b>{item.title}</b><small>{item.desc}</small></div><button className={"switch " +(preferences[item.key]?"on":"")} onClick={()=>savePreference(item.key,!preferences[item.key])} aria-label={"Toggle "+item.title}><span/></button></div>)}</section>
+        <section className="settings-section account-settings"><div className="settings-section-title"><CircleUserRound size={18}/><div><h2>Account</h2><p>Your Aivink identity and current allowance.</p></div></div><div className="account-summary"><div className="avatar">{me?.avatar?<img src={me.avatar} alt=""/>:<CircleUserRound size={18}/>}</div><div><b>{me?.username || "Not signed in"}</b><small>{me?.plan || "Guest"} plan · {me?.credits.toFixed(2) || "0"} credits available</small></div><a href="/api/auth/logout" className="secondary" onClick={async e=>{e.preventDefault();await fetch("/api/auth/logout",{method:"POST"});setMe(null);}}>Sign out</a></div></section>
+        {notice && <p className="notice">{notice}</p>}
       </div> : <div className="chat-layout">
-        {messages.length === 0 ? <div className="welcome">
-          <div className="welcome-kicker"><span className="live-indicator"/> ONE GATEWAY. ENDLESS INTELLIGENCE.</div>
-          <h1>Make room for<br/><span>what’s possible.</span></h1>
-          <p className="welcome-copy">Your AI workspace for thinking, creating, and getting things done.</p>
-          <div className="starter-grid">{starters.map(({icon: Icon,title,prompt})=><button className="starter-card" key={title} onClick={()=>{setInput(prompt);inputRef.current?.focus();}}><span className="starter-icon"><Icon size={18}/></span><span>{title}</span><ArrowUp size={14} className="starter-arrow"/></button>)}</div>
-        </div> : <div className="messages">{messages.map((m,i)=><article className={`message ${m.role}`} key={i}><div className="message-avatar">{m.role==="user" ? (me?.avatar ? <img src={me.avatar} alt=""/> : <CircleUserRound size={17}/>) : <span className="assistant-mark">a</span>}</div><div className="message-body"><div className="message-name">{m.role==="user" ? me?.username || "You" : "Aivink"}</div><div className="message-content">{m.content || (busy ? "Thinking…" : "")}</div></div></article>)}<div ref={endRef}/></div>}
-        <div className="composer-area">
-          {!me && <div className="signin-note">Sign in with Discord to start using your AI workspace.</div>}
-          <div className="composer"><textarea ref={inputRef} value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send();}}} placeholder={me ? "Message Aivink…" : "Sign in to start a conversation"} disabled={!me || busy} rows={1}/><div className="composer-bottom"><span className="composer-hint">AI can make mistakes. Check important details.</span><button className="send-button" onClick={send} disabled={!me || busy || !input.trim()} aria-label="Send message"><ArrowUp size={18}/></button></div></div>
-          <div className="composer-foot"><span>Powered by Aivink</span><span>Enter to send <kbd>↵</kbd></span></div>
-        </div>
+        {messages.length===0 ? <div className="welcome"><div className="welcome-kicker"><span className="live-indicator"/> ONE GATEWAY. ENDLESS INTELLIGENCE.</div><h1>Make room for<br/><span>what’s possible.</span></h1><p className="welcome-copy">{selectedProject ? "Working in " + selectedProject.title + ". Keep your ideas moving." : "Your AI workspace for thinking, creating, and getting things done."}</p>
+          {preferences.showSuggestions && <div className="starter-grid">{starters.map(({icon:Icon,title,prompt})=><button className="starter-card" key={title} onClick={()=>{setInput(prompt);inputRef.current?.focus();}}><span className="starter-icon"><Icon size={18}/></span><span>{title}</span><ArrowUp size={14} className="starter-arrow"/></button>)}</div>}
+          {selectedProject && <button className="back-to-projects" onClick={()=>go("projects")}><ArrowLeft size={14}/> Back to projects</button>}
+        </div> : <div className="messages">{messages.map((m,i)=><article className={"message "+m.role} key={i}><div className="message-avatar">{m.role==="user"?(me?.avatar?<img src={me.avatar} alt=""/>:<CircleUserRound size={17}/>):<span className="assistant-mark">a</span>}</div><div className="message-body"><div className="message-name">{m.role==="user"?me?.username||"You":"Aivink"}</div><div className="message-content">{m.content || (busy?"Thinking…":"")}</div></div></article>)}<div ref={endRef}/></div>}
+        <div className="composer-area">{!me && <div className="signin-note">Sign in with Discord to start using your AI workspace.</div>}{selectedProject && <div className="attached-project"><FolderKanban size={13}/> Project: {selectedProject.title}<button onClick={()=>setSelectedProject(null)}><X size={13}/></button></div>}<div className="composer"><textarea ref={inputRef} value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&preferences.enterToSend){e.preventDefault();send();}}} placeholder={me?"Message Aivink…":"Sign in to start a conversation"} disabled={!me||busy} rows={1}/><div className="composer-bottom"><span className="composer-hint">AI can make mistakes. Check important details.</span><button className="send-button" onClick={send} disabled={!me||busy||!input.trim()} aria-label="Send message"><ArrowUp size={18}/></button></div></div><div className="composer-foot"><span>Powered by Aivink</span><span>{preferences.enterToSend?"Enter to send":"Ctrl + Enter to send"} <kbd>↵</kbd></span></div></div>
       </div>}
     </section>
   </main>;
