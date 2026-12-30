@@ -5,7 +5,7 @@ import {
   ArrowUp, Bot, Check, ChevronDown, CircleHelp, CircleUserRound, Command,
   FolderKanban, FolderPlus, LogOut, MessageSquarePlus, Plus, Settings2,
   ShieldCheck, Sparkles, Trash2, WandSparkles, X, SlidersHorizontal,
-  Layers3, Palette, Search, ToggleLeft, ToggleRight, Pencil, ArrowLeft
+  Layers3, Palette, Search, ToggleLeft, ToggleRight, Pencil, ArrowLeft, Menu
 } from "lucide-react";
 
 type Message = { role: "user" | "assistant"; content: string };
