@@ -53,7 +53,7 @@ export async function PATCH(request: NextRequest) {
   const userId = await getSessionUserId();
   if (!userId) return NextResponse.json({ error: "Sign in required." }, { status: 401 });
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
-  if (!body || typeof body.id !== "string" || typeof body.type !== "string" return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  if (!body || typeof body.id !== "string" || typeof body.type !== "string") return NextResponse.json({ error: "Invalid request." }, { status: 400 });
 
   if (body.type === "category") {
     const data: { name?: string; color?: string } = {};
