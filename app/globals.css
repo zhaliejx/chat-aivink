@@ -276,3 +276,52 @@ body{background:radial-gradient(ellipse at 70% 0%,rgba(53,230,184,.075),transpar
   .page-heading>.primary{font-size:0;gap:0;width:36px;height:36px;justify-content:center;padding:0}
   .page-heading>.primary svg{width:17px;height:17px}
 }
+
+
+/* Aivink brand lock: deep forest surfaces and mint-green interaction */
+:root{
+  --bg:#05080a;--sidebar:#080d0e;--surface:#0b1112;--surface-2:#111a19;
+  --line:#1b2926;--muted:#899a95;--text:#edf7f3;--blue:#35e6b8;--blue-strong:#13b98d;
+}
+.accent-blue,.accent-violet,.accent-green{--blue:#35e6b8;--blue-strong:#13b98d}
+.accent-violet .brand-period,.accent-violet .mobile-brand span,
+.accent-blue .brand-period,.accent-blue .mobile-brand span,
+.accent-green .brand-period,.accent-green .mobile-brand span{color:#35e6b8}
+.primary,.discord-button,.top-signin{background:#35e6b8!important;color:#04110d!important;border-color:#35e6b8!important}
+.primary:hover,.discord-button:hover,.top-signin:hover{background:#5af0c9!important;color:#04110d!important}
+.secondary{border-color:#294239;background:#101a17;color:#c9e4d9}
+.secondary:hover{border-color:#35a989;background:#14241e;color:#e9fff6}
+.side-link.active,.filter-pills button.selected,.category-filter:has(button.selected){background:#10251f;border-color:#24483e;color:#baffea}
+.side-link:not(a):hover{background:#10201b;color:#e3fff4}
+.new-chat,.mobile-sidebar-pill{border-color:#24483e;background:#0d1916;color:#d8f6eb}
+.credit-balance{border-color:#235b4b;background:#0c1b17;color:#a8f5dd}
+.credit-dot{background:#35e6b8;box-shadow:0 0 10px #35e6b8}
+.project-card,.settings-section{background:linear-gradient(145deg,#101a17,#0b1210);border-color:#20362f}
+.form-panel,.skill-card,.panel,.stats>div{background:#0d1714;border-color:#20362f}
+.project-folder,.skill-symbol{background:#102720;color:#69e9c3}
+.project-card h3,.skill-details h3,.settings-section-title h2,.setting-row b{color:#e6f6ef}
+.project-card>p,.skill-details p,.settings-section-title p,.setting-row small{color:#91a79e}
+.project-open,.back-to-projects{color:#70eac7}
+.empty-state{border-color:#29483d;color:#72eac7}
+.search-field{border-color:#294239;background:#0b1511;color:#83cdb4}
+.search-field input{color:#e5f7ef}
+.form-panel input,.form-panel textarea,.form-panel select,.inline-create input,.setting-row select,.color-picker-label{border-color:#294239;background:#09120f;color:#e5f7ef}
+.form-panel input:focus,.form-panel textarea:focus,.form-panel select:focus,.inline-create input:focus{border-color:#35a989}
+.filter-pills button{color:#91a79e}
+.filter-pills button.selected{border-color:#24483e;background:#10251f;color:#caffed}
+.filter-pills button span,.nav-count{color:#72bda3}
+.switch{border-color:#315347;background:#17251f}
+.switch.on{border-color:#269b78;background:#176c54}
+.attached-project{border-color:#285b49;background:#0e211a;color:#9aefd1}
+.notice{border-color:#285b49;background:#0d211a;color:#a8f5dd}
+.eyebrow{color:#72daba}
+.composer:focus-within{border-color:#35a989;box-shadow:0 0 0 3px #35e6b81c,0 16px 55px #0005}
+.top-signin{box-shadow:0 7px 22px #35e6b81c}
+@media(prefers-color-scheme:light){
+  .theme-system .project-card,.theme-system .settings-section,.theme-system .panel,.theme-system .stats>div,.theme-system .skill-card,.theme-system .form-panel{background:#fff;border-color:#dce9e2}
+}
+.theme-light .project-card,.theme-light .settings-section,.theme-light .panel,.theme-light .stats>div,.theme-light .skill-card,.theme-light .form-panel{background:#fff;border-color:#dce9e2}
+.theme-light .side-link.active,.theme-light .new-chat{background:#e6f8f1;border-color:#c8ecde;color:#176b50}
+.theme-light .filter-pills button.selected,.theme-light .category-filter:has(button.selected){background:#e6f8f1;border-color:#c8ecde;color:#176b50}
+.theme-light .project-folder,.theme-light .skill-symbol{background:#e6f8f1;color:#16845f}
+.theme-light .primary,.theme-light .discord-button,.theme-light .top-signin{background:#13b98d!important;color:#04110d!important}
