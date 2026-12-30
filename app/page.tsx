@@ -89,7 +89,7 @@ export default function Home() {
     const r = await fetch("/api/admin", { cache: "no-store" });
     const d = await r.json();
     if (!r.ok) { setNotice(d.error || "Admin access denied."); return; }
-    setPlans(d.plans); setPrompt(d.systemPrompt); setUserCount(d.users); setRequestCount(d.requests); setModelCatalog(d.models || []); setModelCatalogText((d.models || []).join("\\n")); setNotice("");
+    setPlans(d.plans); setPrompt(d.systemPrompt); setUserCount(d.users); setRequestCount(d.requests); setModelCatalog(d.models || []); setModelCatalogText((d.models || []).join("\n")); setNotice("");
   }, []);
   useEffect(() => {
     const sync = () => { const open = location.hash === "#admin"; setAdminOpen(open); if (open) loadAdmin(); };
