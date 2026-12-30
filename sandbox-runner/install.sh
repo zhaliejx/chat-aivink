@@ -9,8 +9,12 @@ if [[ "$(id -u)" -ne 0 ]]; then
   exit 1
 fi
 command -v docker >/dev/null || { echo "Docker is required and was not found."; exit 1; }
-command -v node >/dev/null || { echo "Node.js 18 or newer is required and was not found."; exit 1; }
 command -v curl >/dev/null || { echo "curl is required."; exit 1; }
+if ! command -v node >/dev/null; then
+  echo "Node.js is missing; installing the Ubuntu package..."
+  apt-get update
+  apt-get install -y nodejs
+fi
 command -v openssl >/dev/null || { echo "openssl is required."; exit 1; }
 node -e 'if (Number(process.versions.node.split(".")[0]) < 18) process.exit(1)' || { echo "Node.js 18 or newer is required."; exit 1; }
 
