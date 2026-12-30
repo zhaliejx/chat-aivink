@@ -1,3 +1,4 @@
+@import url('https://aivink.xyz/assets/fonts/fonts.css?v=1');
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
 :root{color-scheme:dark;--bg:#070b12;--sidebar:#090e17;--surface:#0d1420;--surface-2:#111b2a;--line:#1b293b;--muted:#8796aa;--text:#edf4ff;--blue:#65a8ff;--blue-strong:#347fe8;--font-ui:'DM Sans',sans-serif;--font-display:'Manrope',sans-serif}
 *{box-sizing:border-box}
@@ -185,7 +186,6 @@ button,input,textarea{font:inherit}button{cursor:pointer}a{color:inherit}
 
 
 /* Aivink brand system: charcoal black + the site's mint mark */
-@import url('https://aivink.xyz/assets/fonts/fonts.css?v=1');
 :root{--bg:#05080a;--sidebar:#080d0e;--surface:#0b1112;--surface-2:#111a19;--line:#1b2926;--muted:#899a95;--text:#edf7f3;--blue:#35e6b8;--blue-strong:#13b98d}
 body{background:radial-gradient(ellipse at 70% 0%,rgba(53,230,184,.075),transparent 36%),#05080a}
 .brand-logo{display:block;width:29px;height:29px;object-fit:contain;flex:0 0 29px}
