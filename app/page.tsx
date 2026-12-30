@@ -194,7 +194,7 @@ export default function Home() {
     const r = await fetch("/api/admin", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "provider-delete", id }) });
     if (r.ok) { await loadAdmin(); setNotice("Provider removed."); } else setNotice("Could not remove provider.");
   };
-  const modelLabel = (model: string) => { const split = model.indexOf("::"); if (split < 1) return model; const provider = providers.find(p => p.id === model.slice(0, split)); return provider ? provider.name + " / " + model.slice(split + 2) : model; };
+  const modelLabel = (model: string) => { const split = model.indexOf("::"); return split < 0 ? model : model.slice(split + 2); };
   const saveModelCatalog = async () => {
     const models = modelCatalogText.split(/[\n,]+/).map(v => v.trim()).filter(Boolean);
     const r = await fetch("/api/admin", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "models", models }) });
