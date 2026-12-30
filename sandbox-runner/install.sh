@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-REPO_RAW="https://raw.githubusercontent.com/zhaliejx/chat-aivink/main/sandbox-runner"
+SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALL_DIR="/opt/aivink-sandbox-runner"
 
 if [[ "$(id -u)" -ne 0 ]]; then
@@ -20,10 +20,10 @@ node -e 'if (Number(process.versions.node.split(".")[0]) < 18) process.exit(1)' 
 
 echo "[1/6] Preparing runner files..."
 install -d -m 0755 "$INSTALL_DIR"
-curl -fsSL "$REPO_RAW/server.mjs" -o "$INSTALL_DIR/server.mjs"
-curl -fsSL "$REPO_RAW/Dockerfile.sandbox" -o "$INSTALL_DIR/Dockerfile.sandbox"
-curl -fsSL "$REPO_RAW/aivink-sandbox-runner.service" -o /etc/systemd/system/aivink-sandbox-runner.service
-curl -fsSL "$REPO_RAW/cloudflared-quick-tunnel.service" -o /etc/systemd/system/cloudflared-quick-tunnel.service
+install -m 0644 "$SOURCE_DIR/server.mjs" "$INSTALL_DIR/server.mjs"
+install -m 0644 "$SOURCE_DIR/Dockerfile.sandbox" "$INSTALL_DIR/Dockerfile.sandbox"
+install -m 0644 "$SOURCE_DIR/aivink-sandbox-runner.service" /etc/systemd/system/aivink-sandbox-runner.service
+install -m 0644 "$SOURCE_DIR/cloudflared-quick-tunnel.service" /etc/systemd/system/cloudflared-quick-tunnel.service
 
 echo "[2/6] Building the sandbox image..."
 docker build --pull -f "$INSTALL_DIR/Dockerfile.sandbox" -t aivink-sandbox:1 "$INSTALL_DIR"
