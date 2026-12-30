@@ -69,7 +69,14 @@ async function inspectContainer(name) {
   const result = await docker(["inspect", "-f", "{{.State.Status}}", name], 8_000);
   return result.code === 0 ? result.stdout.trim() : null;
 }
+let allocationQueue = Promise.resolve();
+function withAllocationLock(task) {
+  const next = allocationQueue.then(task, task);
+  allocationQueue = next.then(() => undefined, () => undefined);
+  return next;
+}
 async function ensureContainer(key) {
+  return withAllocationLock(async () => {
   const name = "aivink-sbx-" + key;
   let status = await inspectContainer(name);
   if (status === null) {
@@ -104,6 +111,7 @@ async function ensureContainer(key) {
   states.set(key, { lastUsed: Date.now() });
   await persist();
   return name;
+  });
 }
 function runCommand(name, command) {
   return new Promise((resolve, reject) => {
