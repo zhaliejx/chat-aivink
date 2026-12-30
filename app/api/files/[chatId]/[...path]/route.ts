@@ -11,5 +11,5 @@ export async function GET(_request:NextRequest,context:{params:Promise<{chatId:s
  if(!file)return NextResponse.json({error:"File not found."},{status:404});
  const bytes=file.isBinary?Buffer.from(file.content,"base64"):Buffer.from(file.content,"utf8");
  const filename=segments[segments.length-1]||"download";
- return new Response(bytes,{headers:{"Content-Type":file.mimeType,"Content-Length":String(bytes.length),"Content-Disposition":'attachment; filename="'+filename.replace(/[^a-zA-Z0-9._-]/g,"_")+'"',"Cache-Control":"private, no-store"}});
+ return new Response(new Uint8Array(bytes),{headers:{"Content-Type":file.mimeType,"Content-Length":String(bytes.length),"Content-Disposition":'attachment; filename="'+filename.replace(/[^a-zA-Z0-9._-]/g,"_")+'"',"Cache-Control":"private, no-store"}});
 }
