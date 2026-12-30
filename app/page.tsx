@@ -8,7 +8,7 @@ import {
   Layers3, Palette, Search, ToggleLeft, ToggleRight, Pencil, ArrowLeft, Menu, Copy
 } from "lucide-react";
 
-type Message = { role: "user" | "assistant"; content: string };
+type Message = { role: "user" | "assistant"; content: string; reasoning?: string };
 type Me = { id: string; username: string; avatar: string | null; plan: string; credits: number; dailyCredits: number; requestsRemaining: number; isAdmin: boolean } | null;
 type Category = { id: string; name: string; color: string };
 type Project = { id: string; title: string; description: string; categoryId: string | null; category: Category | null; updatedAt: string; _count?: { messages: number } };
@@ -204,7 +204,7 @@ export default function Home() {
         const error = await response.json().catch(() => ({ error: "Request failed." }));
         setMessages([...next, { role: "assistant", content: error.error || "Something went wrong." }]);
       } else {
-        const reader = response.body.getReader(); const decoder = new TextDecoder(); let buffer = ""; let answer = ""; let streamError = "";
+        const reader = response.body.getReader(); const decoder = new TextDecoder(); let buffer = ""; let answer = ""; let reasoning = ""; let streamError = "";
         while (true) {
           const { value, done } = await reader.read(); if (done) break;
           buffer += decoder.decode(value, { stream: true });
@@ -220,7 +220,7 @@ export default function Home() {
           }
         }
         if (buffer.startsWith("data: ")) { try { const event=JSON.parse(buffer.slice(6)); if(event.type==="text"){answer+=event.content||"";} else if(event.type==="error"){streamError=event.error||"Request failed";setStreamStatus(streamError);} } catch {} }
-        setMessages([...next, { role: "assistant", content: answer ? (streamError ? answer + "\n\n" + streamError : answer) : (streamError || "The request finished without a text response.") }]);
+        setMessages([...next, { role: "assistant", content: answer ? (streamError ? answer + "\n\n" + streamError : answer) : (streamError || "The request finished without a text response."), reasoning }]);
       }
     } catch { setMessages([...next, { role: "assistant", content: "Unable to reach Aivink. Please try again." }]); }
     finally { setBusy(false); setStreamStatus(""); refresh(); }
@@ -339,7 +339,7 @@ export default function Home() {
         {messages.length===0 ? <div className="welcome"><div className="welcome-kicker"><span className="live-indicator"/> ONE GATEWAY. ENDLESS INTELLIGENCE.</div><h1>What are we<br/><span>working on?</span></h1><p className="welcome-copy">{selectedProject ? "Working in " + selectedProject.title + ". Keep your ideas moving." : "Start with a question, an idea, or a task."}</p>
           {preferences.showSuggestions && <div className="starter-grid">{starters.map(({icon:Icon,title,prompt})=><button className="starter-card" key={title} onClick={()=>{setInput(prompt);inputRef.current?.focus();}}><span className="starter-icon"><Icon size={18}/></span><span>{title}</span><ArrowUp size={14} className="starter-arrow"/></button>)}</div>}
           {selectedProject && <button className="back-to-projects" onClick={()=>go("projects")}><ArrowLeft size={14}/> Back to projects</button>}
-        </div> : <div className="messages">{messages.map((m,i)=><article className={"message "+m.role} key={i}><div className="message-avatar">{m.role==="user"?(me?.avatar?<img src={me.avatar} alt=""/>:<CircleUserRound size={17}/>):<span className="assistant-mark">a</span>}</div><div className="message-body"><div className="message-name">{m.role==="user"?me?.username||"You":"Aivink"}</div><div className="message-content">{m.content ? (m.role==="assistant" ? <MarkdownContent content={m.content}/> : <div className="user-message-text">{m.content}</div>) : (busy?(streamStatus || "Generating response…"):"")}</div>{m.role==="assistant" && m.content && <div className="message-actions"><button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(m.content);setNotice("Message copied.");}catch{setNotice("Clipboard access is unavailable.");}}}><Copy size={13}/> Copy text</button></div>}</div></article>)}<div ref={endRef}/></div>}
+        </div> : <div className="messages">{messages.map((m,i)=><article className={"message "+m.role} key={i}><div className="message-avatar">{m.role==="user"?(me?.avatar?<img src={me.avatar} alt=""/>:<CircleUserRound size={17}/>):<span className="assistant-mark">a</span>}</div><div className="message-body"><div className="message-name">{m.role==="user"?me?.username||"You":"Aivink"}</div><div className="message-content">{m.content ? (m.role==="assistant" ? <MarkdownContent content={m.content}/> : <div className="user-message-text">{m.content}</div>) : (busy?(streamStatus || "Generating response…"):"")}</div>{m.role==="assistant" && !!m.reasoning && <details className="reasoning-panel" open={busy}><summary><span className="reasoning-pulse"/>Reasoning summary</summary><div className="reasoning-content"><MarkdownContent content={m.reasoning}/></div></details>}{m.role==="assistant" && m.content && <div className="message-actions"><button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(m.content);setNotice("Message copied.");}catch{setNotice("Clipboard access is unavailable.");}}}><Copy size={13}/> Copy text</button></div>}</div></article>)}<div ref={endRef}/></div>}
         <div className="composer-area">{!me && <div className="signin-note">Sign in with Discord to start using your AI workspace.</div>}{selectedProject && <div className="attached-project"><FolderKanban size={13}/> Project: {selectedProject.title}<button onClick={()=>setSelectedProject(null)}><X size={13}/></button></div>}<div className="composer-tools">{availableModels.length>0 && <label className="model-picker"><span>Model</span><select value={selectedModel} onChange={e=>setSelectedModel(e.target.value)}>{availableModels.map(model=><option value={model} key={model}>{modelLabel(model)}</option>)}</select></label>}{streamStatus && <span className="stream-status">{streamStatus}</span>}</div><div className="composer"><textarea ref={inputRef} value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&preferences.enterToSend){e.preventDefault();send();}}} placeholder={me?"Message Aivink…":"Sign in to start a conversation"} disabled={!me||busy} rows={1}/><div className="composer-bottom"><span className="composer-hint">AI can make mistakes. Check important details.</span><button className="send-button" onClick={send} disabled={!me||busy||!input.trim()} aria-label="Send message"><ArrowUp size={18}/></button></div></div>{artifacts.length>0 && <div className="artifact-list">{artifacts.map((artifact,i)=><a key={i} href={artifact.url} target="_blank" rel="noreferrer"><span>{artifact.name}</span><small>{artifact.details}</small></a>)}</div>}<div className="composer-foot"><span>Aivink</span><span>{preferences.enterToSend?"Enter to send":"Ctrl + Enter to send"} <kbd>↵</kbd></span></div></div>
       </div>}
     </section>
