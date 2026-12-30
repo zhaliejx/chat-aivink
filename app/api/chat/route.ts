@@ -103,7 +103,7 @@ export async function POST(request: NextRequest) {
  const available=catalog.filter(m=>allowed.includes(m));
  const model=body.model&&available.includes(body.model)?body.model:(!body.model&&available.includes(process.env.AI_MODEL||"")?process.env.AI_MODEL!:available[0]);
  if(!model)return NextResponse.json({error:"No models are enabled for your plan. Contact an administrator."},{status:403});
- await db.chatFile.deleteMany({where:{userId,updatedAt:{lt:new Date(Date.now()-24*60*60*1000)}}});
+ await db.chatFile.deleteMany({where:{userId,updatedAt:{lt:new Date(Date.now()-7*24*60*60*1000)}}});
  const today=phtDate(); if(user.resetDatePht!==today)await db.user.update({where:{id:userId},data:{resetDatePht:today,requestUnitsRemaining:user.plan.dailyCredits*50}});
  const debit=await db.user.updateMany({where:{id:userId,requestUnitsRemaining:{gt:0},resetDatePht:today},data:{requestUnitsRemaining:{decrement:1}}});
  if(debit.count!==1)return NextResponse.json({error:"Daily request allowance exhausted. Your credits reset at midnight PHT."},{status:429});
