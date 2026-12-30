@@ -75,14 +75,14 @@ const tools = [
  {type:"function",function:{name:"zip_temp_files",description:"Create a ZIP archive from files in this chat's /tmp workspace. Omit paths to include every file.",parameters:{type:"object",properties:{paths:{type:"array",items:{type:"string"},description:"Optional file paths to include"}},required:[]}}},
  {type:"function",function:{name:"web_search",description:"Search the public web and return concise results with titles, snippets, and URLs.",parameters:{type:"object",properties:{query:{type:"string"}},required:["query"]}}}
 ];
-async function readOpenAIStream(response:Response,onText:(s:string)=>void) {
+async function readOpenAIStream(response:Response,onText:(s:string)=>void,onReasoning:(s:string)=>void) {
  const reader=response.body!.getReader(); const decoder=new TextDecoder(); let buffer=""; let text=""; const calls:Record<number,any>={};
  while(true) {
   const {value,done}=await reader.read(); if(done) break; buffer+=decoder.decode(value,{stream:true});
   const lines=buffer.split("\n"); buffer=lines.pop()||"";
   for(const line of lines) if(line.startsWith("data: ")&&line!=="data: [DONE]") {
    let data:any; try{data=JSON.parse(line.slice(6));}catch{continue;}
-   const delta=data.choices?.[0]?.delta; if(delta?.content){text+=delta.content;onText(delta.content);}
+   const delta=data.choices?.[0]?.delta; if(delta?.content){text+=delta.content;onText(delta.content);} const userReasoning=delta?.reasoning_summary??delta?.user_reasoning; if(typeof userReasoning==="string"&&userReasoning)onReasoning(userReasoning);
    for(const call of delta?.tool_calls||[]) { const i=call.index; calls[i]??={id:"",type:"function",function:{name:"",arguments:""}}; if(call.id)calls[i].id+=call.id; if(call.function?.name)calls[i].function.name+=call.function.name; if(call.function?.arguments)calls[i].function.arguments+=call.function.arguments; }
   }
  }
@@ -121,7 +121,7 @@ export async function POST(request: NextRequest) {
  ]);
  if(body.projectId&&!project){await db.user.update({where:{id:userId},data:{requestUnitsRemaining:{increment:1}}});return NextResponse.json({error:"Project not found. Credit refunded."},{status:404});}
  const context=[project?"Project: "+project.title+(project.description?"\n"+project.description:""):"",selectedSkills.length?"Relevant user skills:\n"+selectedSkills.map(s=>"## "+s.name+"\n"+s.instructions).join("\n\n"):""].filter(Boolean).join("\n\n");
- const system=[setting?.value||"You are Aivink, a concise and capable AI assistant. Avoid filler, repeated disclaimers, and generic introductions.",context,"You have tools for isolated per-chat temporary files under /tmp, ZIP creation, and public web search. Use tools when the task requires them. Never claim a file was created unless the tool confirms it. When using web_search, cite useful source URLs inline. Format answers with standard Markdown when it improves readability: fenced code blocks with language tags, tables for structured comparisons, headings, lists, blockquotes, inline code, and bold emphasis. Keep formatting clean and avoid unnecessary decoration. You may provide concise user-facing reasoning summaries and key steps, but never reveal private internal chain-of-thought. Keep user-facing progress concise."].filter(Boolean).join("\n\n");
+ const system=[setting?.value||"You are Aivink, a concise and capable AI assistant. Avoid filler, repeated disclaimers, and generic introductions.",context,"You have tools for isolated per-chat temporary files under /tmp, ZIP creation, and public web search. Use tools when the task requires them. Never claim a file was created unless the tool confirms it. When using web_search, cite useful source URLs inline. Format answers with standard Markdown when it improves readability: fenced code blocks with language tags, tables for structured comparisons, headings, lists, blockquotes, inline code, and bold emphasis. Keep formatting clean and avoid unnecessary decoration. For models that support it, stream a separate user-facing explanation in the dedicated reasoning_summary field (or user_reasoning field). This must be a concise rationale or progress summary written for the user, not private internal chain-of-thought, hidden scratchpad, or raw deliberation. Do not put this explanation in the answer content stream. Keep user-facing progress concise."].filter(Boolean).join("\n\n");
  const stream=new ReadableStream({async start(controller){
   try{
    const messages:any[]=[{role:"system",content:system},...incomingMessages];
@@ -129,7 +129,7 @@ export async function POST(request: NextRequest) {
    for(let step=0;step<7;step++){
     const upstream=await fetch(base+"/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify({model:upstreamModel,stream:true,tools,tool_choice:"auto",messages}),signal:AbortSignal.timeout(110000)});
     if(!upstream.ok||!upstream.body)throw new Error("AI provider error ("+upstream.status+"): "+(await upstream.text()).slice(0,300));
-    const result=await readOpenAIStream(upstream,chunk=>sendEvent(controller,{type:"text",content:chunk}));
+    const result=await readOpenAIStream(upstream,chunk=>sendEvent(controller,{type:"text",content:chunk}),chunk=>sendEvent(controller,{type:"reasoning",content:chunk}));
     const calls=result.calls as any[];
     if(!calls.length){completed=true;break;}
     messages.push({role:"assistant",content:result.text||null,tool_calls:calls});
