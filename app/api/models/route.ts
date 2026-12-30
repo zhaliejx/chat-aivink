@@ -8,7 +8,6 @@ export async function GET() {
  const [row,providers]=await Promise.all([db.setting.findUnique({where:{key:"model_catalog"}}),getProviders()]);
  let catalog:string[]=[];try{catalog=JSON.parse(row?.value||"[]");}catch{}
  if(!catalog.length&&process.env.AI_MODEL)catalog=[process.env.AI_MODEL];
- const providers=await getProviders();
  const normalize=(model:string)=>{const split=model.indexOf("::");return split>0&&providers.some(p=>p.id===model.slice(0,split))?model.slice(split+2):model;};
  catalog=[...new Set(catalog.map(normalize))];
  const configured=(user.plan.features as any)?.models;
