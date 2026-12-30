@@ -617,3 +617,11 @@ h1.md-heading{font-size:1.55em}h2.md-heading{font-size:1.35em}h3.md-heading{font
  .model-picker-trigger{min-width:0;width:min(290px,82vw);max-width:82vw}
  .model-picker-menu{width:min(330px,calc(100vw - 32px))}
 }
+
+/* Aivink identity and per-conversation file explorer */
+.message-avatar .assistant-mark,.assistant-mark{display:block;width:32px;height:32px;object-fit:contain;border-radius:9px;animation:aivink-arrive .38s cubic-bezier(.2,.8,.2,1) both}
+.message.assistant .message-avatar{position:relative}
+.message.assistant:has(.message-content:empty) .assistant-mark{animation:aivink-thinking 1.6s ease-in-out infinite}
+@keyframes aivink-arrive{from{opacity:0;transform:scale(.72) rotate(-8deg)}to{opacity:1;transform:scale(1) rotate(0)}}
+@keyframes aivink-thinking{0%,100%{filter:brightness(.85);transform:scale(.94)}50%{filter:brightness(1.25);transform:scale(1.04)}}
+.chat-files-toolbar{position:relative;margin-top:9px}.chat-files-toolbar>button{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);color:var(--muted);font-size:11px}.chat-files-toolbar>button span{color:var(--text);font-variant-numeric:tabular-nums}.chat-files-panel{position:absolute;z-index:12;bottom:calc(100% + 8px);left:0;width:min(340px,calc(100vw - 34px));max-height:300px;overflow:auto;padding:9px;border:1px solid var(--line);border-radius:11px;background:var(--surface);box-shadow:0 14px 42px #0005}.chat-files-head{display:flex;justify-content:space-between;gap:10px;padding:5px 4px 9px;border-bottom:1px solid var(--line);font-size:11px}.chat-files-head span,.chat-files-panel a small{color:var(--muted);font-size:9px}.chat-files-panel a{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 5px;border-bottom:1px solid var(--line);color:var(--text);font-size:11px;text-decoration:none}.chat-files-panel a:last-child{border-bottom:0}.chat-files-panel a span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chat-files-panel p{padding:12px 4px;color:var(--muted);font-size:11px}
