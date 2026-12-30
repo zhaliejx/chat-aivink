@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSessionUserId } from "@/lib/session";
+import { getProviders, decryptProviderKey, parseProviderModelKey } from "@/lib/providers";
 import { deflateRawSync } from "node:zlib";
 
 export const runtime = "nodejs";
@@ -106,7 +107,12 @@ export async function POST(request: NextRequest) {
  const today=phtDate(); if(user.resetDatePht!==today)await db.user.update({where:{id:userId},data:{resetDatePht:today,requestUnitsRemaining:user.plan.dailyCredits*50}});
  const debit=await db.user.updateMany({where:{id:userId,requestUnitsRemaining:{gt:0},resetDatePht:today},data:{requestUnitsRemaining:{decrement:1}}});
  if(debit.count!==1)return NextResponse.json({error:"Daily request allowance exhausted. Your credits reset at midnight PHT."},{status:429});
- const base=(process.env.AI_BASE_URL??"").replace(/\/$/,""); const key=process.env.AI_API_KEY;
+ const providerModel = parseProviderModelKey(model);
+ const providers = providerModel ? await getProviders() : [];
+ const selectedProvider = providerModel ? providers.find(p => p.id === providerModel.providerId && p.active && p.models.includes(providerModel.modelId)) : undefined;
+ const base = selectedProvider ? selectedProvider.baseUrl : (process.env.AI_BASE_URL ?? "").replace(/\/$/, "");
+ const key = selectedProvider ? decryptProviderKey(selectedProvider.encryptedKey) : process.env.AI_API_KEY;
+ const upstreamModel = providerModel ? providerModel.modelId : model;
  if(!base||!key){await db.user.update({where:{id:userId},data:{requestUnitsRemaining:{increment:1}}});return NextResponse.json({error:"AI provider is not configured."},{status:503});}
  const [setting,selectedSkills,project]=await Promise.all([
   db.setting.findUnique({where:{key:"system_prompt"}}),
@@ -121,7 +127,7 @@ export async function POST(request: NextRequest) {
    const messages:any[]=[{role:"system",content:system},...incomingMessages];
    let completed=false;
    for(let step=0;step<7;step++){
-    const upstream=await fetch(base+"/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify({model,stream:true,tools,tool_choice:"auto",messages}),signal:AbortSignal.timeout(110000)});
+    const upstream=await fetch(base+"/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify({model:upstreamModel,stream:true,tools,tool_choice:"auto",messages}),signal:AbortSignal.timeout(110000)});
     if(!upstream.ok||!upstream.body)throw new Error("AI provider error ("+upstream.status+"): "+(await upstream.text()).slice(0,300));
     const result=await readOpenAIStream(upstream,chunk=>sendEvent(controller,{type:"text",content:chunk}));
     const calls=result.calls as any[];
