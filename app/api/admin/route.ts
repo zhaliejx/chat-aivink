@@ -21,7 +21,12 @@ export async function GET() {
     db.setting.findUnique({ where: { key: "model_catalog" } })
   ]);
   const models = parseModels(catalog?.value || null);
-  return NextResponse.json({ plans, models: models.length ? models : [process.env.AI_MODEL || "default"], systemPrompt: prompt?.value ?? "You are Aivink, a helpful AI assistant.", users, requests });
+  const defaultModel = process.env.AI_MODEL;
+  const normalizedPlans = plans.map(plan => {
+    const configured = (plan.features as any)?.models;
+    return { ...plan, features: Array.isArray(configured) ? plan.features : { models: defaultModel ? [defaultModel] : [] } };
+  });
+  return NextResponse.json({ plans: normalizedPlans, models: models.length ? models : [defaultModel || "default"], systemPrompt: prompt?.value ?? "You are Aivink, a helpful AI assistant.", users, requests });
 }
 export async function PATCH(request: NextRequest) {
   if (!await guard()) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
