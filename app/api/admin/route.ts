@@ -99,10 +99,15 @@ export async function PATCH(request: NextRequest) {
   }
   if (body.action === "save-plan" && typeof body.name === "string" && Number.isInteger(body.dailyCredits) && (body.dailyCredits as number) >= 0 && (body.dailyCredits as number) <= 100000) {
     const name = body.name.trim().slice(0, 40);
+    const sandboxConcurrency = body.sandboxConcurrency === undefined ? 0 : Number(body.sandboxConcurrency);
     if (!name) return NextResponse.json({ error: "Plan name is required." }, { status: 400 });
-    const plan = body.id
-      ? await db.plan.update({ where: { id: String(body.id) }, data: { name, dailyCredits: body.dailyCredits as number, description: typeof body.description === "string" ? body.description.slice(0, 300) : "", active: body.active !== false } })
-      : await db.plan.create({ data: { name, dailyCredits: body.dailyCredits as number, description: typeof body.description === "string" ? body.description.slice(0, 300) : "", active: body.active !== false, features: { models: [] } } });
+    if (!Number.isInteger(sandboxConcurrency) || sandboxConcurrency < 0 || sandboxConcurrency > 20) return NextResponse.json({ error: "Sandbox concurrency must be between 0 and 20." }, { status: 400 });
+    const existing = body.id ? await db.plan.findUnique({ where: { id: String(body.id) } }) : null;
+    if (body.id && !existing) return NextResponse.json({ error: "Plan not found." }, { status: 404 });
+    const features = { ...((existing?.features as Record<string, unknown> | null) || {}), sandboxConcurrency };
+    const plan = existing
+      ? await db.plan.update({ where: { id: existing.id }, data: { name, dailyCredits: body.dailyCredits as number, description: typeof body.description === "string" ? body.description.slice(0, 300) : existing.description, active: body.active !== false, features } })
+      : await db.plan.create({ data: { name, dailyCredits: body.dailyCredits as number, description: typeof body.description === "string" ? body.description.slice(0, 300) : "", active: body.active !== false, features: { models: [], sandboxConcurrency } } });
     return NextResponse.json({ ok: true, plan });
   }
   if (body.action === "assign-plan" && typeof body.userId === "string" && typeof body.planId === "string") {
