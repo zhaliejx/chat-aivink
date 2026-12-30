@@ -551,3 +551,16 @@ h1.md-heading{font-size:1.55em}h2.md-heading{font-size:1.35em}h3.md-heading{font
 .theme-light .md-code-wrap pre{color:#263a31}
 .theme-light .md-table th{background:#edf4ef}
 .theme-light .md-quote{color:#365b49;background:#eff7f1}
+
+
+/* Explicit model-authored reasoning summary */
+.reasoning-panel{margin:12px 0 4px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);overflow:hidden}
+.reasoning-panel summary{display:flex;align-items:center;gap:8px;padding:9px 11px;cursor:pointer;list-style:none;color:var(--muted);font-size:11px;font-weight:650;user-select:none}
+.reasoning-panel summary::-webkit-details-marker{display:none}
+.reasoning-panel summary:after{content:"";margin-left:auto;width:6px;height:6px;border-right:1px solid currentColor;border-bottom:1px solid currentColor;transform:rotate(45deg);transition:transform .15s}
+.reasoning-panel[open] summary:after{transform:rotate(225deg)}
+.reasoning-pulse{width:7px;height:7px;border-radius:50%;background:#6bbf98;box-shadow:0 0 0 3px rgba(107,191,152,.12);flex:none}
+.reasoning-content{padding:0 12px 11px;border-top:1px solid var(--line);color:var(--muted);font-size:12px;line-height:1.65}
+.reasoning-content .md-paragraph{margin:9px 0 0}
+.reasoning-content .md-code-wrap{margin:8px 0}
+.reasoning-content .md-table-scroll{margin:8px 0}
