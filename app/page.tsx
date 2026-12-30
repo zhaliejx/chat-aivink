@@ -159,7 +159,7 @@ export default function Home() {
     finally { setBusy(false); setStreamStatus(""); refresh(); }
   };
   const saveModelCatalog = async () => {
-    const models = modelCatalogText.split(/[\\n,]+/).map(v => v.trim()).filter(Boolean);
+    const models = modelCatalogText.split(/[\n,]+/).map(v => v.trim()).filter(Boolean);
     const r = await fetch("/api/admin", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "models", models }) });
     const d = await r.json();
     if (r.ok) { setModelCatalog(d.models || models); await loadAdmin(); setNotice("Model catalog saved."); }
