@@ -5,7 +5,7 @@ import {
   ArrowUp, Bot, Check, ChevronDown, CircleHelp, CircleUserRound, Command,
   FolderKanban, FolderPlus, LogOut, MessageSquarePlus, Plus, Settings2,
   ShieldCheck, Sparkles, Trash2, WandSparkles, X, SlidersHorizontal,
-  Layers3, Palette, Search, ToggleLeft, ToggleRight, Pencil, ArrowLeft, Menu
+  Layers3, Palette, Search, ToggleLeft, ToggleRight, Pencil, ArrowLeft, Menu, Copy
 } from "lucide-react";
 
 type Message = { role: "user" | "assistant"; content: string };
@@ -21,6 +21,61 @@ const starters = [
   { icon: WandSparkles, title: "Create something", prompt: "Help me create something thoughtful and original." },
   { icon: Command, title: "Build with code", prompt: "Help me plan, write, or debug some code." }
 ];
+
+
+function InlineMarkdown({ text }: { text: string }) {
+  const parts = text.split(/(`[^`]*`|\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_|\[[^\]]+\]\([^)]+\))/g);
+  return <>{parts.map((part, i) => {
+    if (part.startsWith("`") && part.endsWith("`")) return <code className="md-inline-code" key={i}>{part.slice(1,-1)}</code>;
+    if ((part.startsWith("**") && part.endsWith("**")) || (part.startsWith("__") && part.endsWith("__"))) return <strong key={i}>{part.slice(2,-2)}</strong>;
+    if ((part.startsWith("*") && part.endsWith("*")) || (part.startsWith("_") && part.endsWith("_"))) return <em key={i}>{part.slice(1,-1)}</em>;
+    const link = part.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
+    if (link) return <a key={i} href={link[2]} target="_blank" rel="noreferrer">{link[1]}</a>;
+    return <span key={i}>{part}</span>;
+  })}</>;
+}
+
+function MarkdownContent({ content }: { content: string }) {
+  const [copied, setCopied] = useState(-1);
+  const lines = content.replace(/\r\n?/g,"\n").split("\n");
+  const blocks: React.ReactNode[] = [];
+  let i = 0;
+  const copy = async (value: string, index: number) => {
+    try { await navigator.clipboard.writeText(value); setCopied(index); window.setTimeout(() => setCopied(-1), 1400); } catch {}
+  };
+  while (i < lines.length) {
+    const line = lines[i];
+    if (/^\s*```/.test(line) || /^\s*~~~/.test(line)) {
+      const marker = line.trim().slice(0,3); const language = line.trim().slice(3).trim();
+      const start = i++; const code: string[] = [];
+      while (i < lines.length && !lines[i].trimStart().startsWith(marker)) code.push(lines[i++]);
+      if (i < lines.length) i++;
+      blocks.push(<div className="md-code-wrap" key={"code"+start}><div className="md-code-head"><span>{language || "Code"}</span><button type="button" onClick={() => copy(code.join("\n"), start)}><Copy size={13}/>{copied===start?"Copied":"Copy code"}</button></div><pre><code>{code.join("\n")}</code></pre></div>);
+      continue;
+    }
+    if (!line.trim()) { i++; continue; }
+    if (i+1 < lines.length && line.includes("|") && /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(lines[i+1])) {
+      const parseRow = (s:string) => s.trim().replace(/^\|/,"").replace(/\|$/,"").split("|").map(v=>v.trim());
+      const headers=parseRow(line); i+=2; const rows:string[][]=[];
+      while(i<lines.length && lines[i].includes("|") && lines[i].trim()) rows.push(parseRow(lines[i++]));
+      blocks.push(<div className="md-table-scroll" key={"table"+i}><table className="md-table"><thead><tr>{headers.map((h,j)=><th key={j}><InlineMarkdown text={h}/></th>)}</tr></thead><tbody>{rows.map((r,j)=><tr key={j}>{headers.map((_,k)=><td key={k}><InlineMarkdown text={r[k]||""}/></td>)}</tr>)}</tbody></table></div>);
+      continue;
+    }
+    const heading=line.match(/^(#{1,6})\s+(.+)$/);
+    if (heading) { const level=heading[1].length; const Tag=("h"+level) as keyof JSX.IntrinsicElements; blocks.push(<Tag className="md-heading" key={"h"+i}><InlineMarkdown text={heading[2]}/></Tag>); i++; continue; }
+    if (/^\s*([-*_])\1\1+\s*$/.test(line)) { blocks.push(<hr className="md-rule" key={"hr"+i}/>); i++; continue; }
+    if (/^>\s?/.test(line)) { const quote:string[]=[]; while(i<lines.length && /^>\s?/.test(lines[i])) quote.push(lines[i++].replace(/^>\s?/,"")); blocks.push(<blockquote className="md-quote" key={"q"+i}><InlineMarkdown text={quote.join("\n")}/></blockquote>); continue; }
+    if (/^\s*[-*+]\s+/.test(line) || /^\s*\d+[.)]\s+/.test(line)) {
+      const ordered=/^\s*\d+[.)]\s+/.test(line); const items: string[]=[];
+      while(i<lines.length && (ordered?/^\s*\d+[.)]\s+/:/^\s*[-*+]\s+/).test(lines[i])) items.push(lines[i++].replace(ordered?/^\s*\d+[.)]\s+/:/^\s*[-*+]\s+/,""));
+      const List=ordered?"ol":"ul"; blocks.push(<List className="md-list" key={"list"+i}>{items.map((v,j)=><li key={j}><InlineMarkdown text={v}/></li>)}</List>); continue;
+    }
+    const paragraph=[line]; i++;
+    while(i<lines.length && lines[i].trim() && !/^\s*(```|~~~|#{1,6}\s|>|[-*+]\s|\d+[.)]\s)/.test(lines[i]) && !(i+1<lines.length && lines[i].includes("|") && /^\s*\|?\s*:?-{3,}/.test(lines[i+1]))) paragraph.push(lines[i++]);
+    blocks.push(<p className="md-paragraph" key={"p"+i}><InlineMarkdown text={paragraph.join("\n")}/></p>);
+  }
+  return <div className="markdown-content">{blocks}</div>;
+}
 
 export default function Home() {
   const [me, setMe] = useState<Me>(null);
@@ -284,7 +339,7 @@ export default function Home() {
         {messages.length===0 ? <div className="welcome"><div className="welcome-kicker"><span className="live-indicator"/> ONE GATEWAY. ENDLESS INTELLIGENCE.</div><h1>What are we<br/><span>working on?</span></h1><p className="welcome-copy">{selectedProject ? "Working in " + selectedProject.title + ". Keep your ideas moving." : "Start with a question, an idea, or a task."}</p>
           {preferences.showSuggestions && <div className="starter-grid">{starters.map(({icon:Icon,title,prompt})=><button className="starter-card" key={title} onClick={()=>{setInput(prompt);inputRef.current?.focus();}}><span className="starter-icon"><Icon size={18}/></span><span>{title}</span><ArrowUp size={14} className="starter-arrow"/></button>)}</div>}
           {selectedProject && <button className="back-to-projects" onClick={()=>go("projects")}><ArrowLeft size={14}/> Back to projects</button>}
-        </div> : <div className="messages">{messages.map((m,i)=><article className={"message "+m.role} key={i}><div className="message-avatar">{m.role==="user"?(me?.avatar?<img src={me.avatar} alt=""/>:<CircleUserRound size={17}/>):<span className="assistant-mark">a</span>}</div><div className="message-body"><div className="message-name">{m.role==="user"?me?.username||"You":"Aivink"}</div><div className="message-content">{m.content || (busy?(streamStatus || "Generating response…"):"")}</div></div></article>)}<div ref={endRef}/></div>}
+        </div> : <div className="messages">{messages.map((m,i)=><article className={"message "+m.role} key={i}><div className="message-avatar">{m.role==="user"?(me?.avatar?<img src={me.avatar} alt=""/>:<CircleUserRound size={17}/>):<span className="assistant-mark">a</span>}</div><div className="message-body"><div className="message-name">{m.role==="user"?me?.username||"You":"Aivink"}</div><div className="message-content">{m.content ? (m.role==="assistant" ? <MarkdownContent content={m.content}/> : <div className="user-message-text">{m.content}</div>) : (busy?(streamStatus || "Generating response…"):"")}</div>{m.role==="assistant" && m.content && <div className="message-actions"><button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(m.content);setNotice("Message copied.");}catch{setNotice("Clipboard access is unavailable.");}}}><Copy size={13}/> Copy text</button></div>}</div></article>)}<div ref={endRef}/></div>}
         <div className="composer-area">{!me && <div className="signin-note">Sign in with Discord to start using your AI workspace.</div>}{selectedProject && <div className="attached-project"><FolderKanban size={13}/> Project: {selectedProject.title}<button onClick={()=>setSelectedProject(null)}><X size={13}/></button></div>}<div className="composer-tools">{availableModels.length>0 && <label className="model-picker"><span>Model</span><select value={selectedModel} onChange={e=>setSelectedModel(e.target.value)}>{availableModels.map(model=><option value={model} key={model}>{modelLabel(model)}</option>)}</select></label>}{streamStatus && <span className="stream-status">{streamStatus}</span>}</div><div className="composer"><textarea ref={inputRef} value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&preferences.enterToSend){e.preventDefault();send();}}} placeholder={me?"Message Aivink…":"Sign in to start a conversation"} disabled={!me||busy} rows={1}/><div className="composer-bottom"><span className="composer-hint">AI can make mistakes. Check important details.</span><button className="send-button" onClick={send} disabled={!me||busy||!input.trim()} aria-label="Send message"><ArrowUp size={18}/></button></div></div>{artifacts.length>0 && <div className="artifact-list">{artifacts.map((artifact,i)=><a key={i} href={artifact.url} target="_blank" rel="noreferrer"><span>{artifact.name}</span><small>{artifact.details}</small></a>)}</div>}<div className="composer-foot"><span>Aivink</span><span>{preferences.enterToSend?"Enter to send":"Ctrl + Enter to send"} <kbd>↵</kbd></span></div></div>
       </div>}
     </section>
