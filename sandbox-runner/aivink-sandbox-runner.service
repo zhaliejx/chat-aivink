@@ -1,0 +1,25 @@
+[Unit]
+Description=Aivink isolated sandbox runner
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/aivink-sandbox-runner
+EnvironmentFile=/etc/aivink-sandbox-runner.env
+ExecStart=/usr/bin/node /opt/aivink-sandbox-runner/server.mjs
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/aivink-runner
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=true
+MemoryMax=512M
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target
