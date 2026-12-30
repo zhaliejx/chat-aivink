@@ -196,7 +196,9 @@ export default function Home() {
     if (r.ok) loadWorkspace();
   };
 
-  const refreshChatFiles = useCallback(async (id:string) => { if(!id)return; const r=await fetch("/api/files/"+encodeURIComponent(id),{cache:"no-store"}); if(r.ok){const d=await r.json();setChatFiles(d.files||[]);} },[]);\n\n  const send = async () => {
+  const refreshChatFiles = useCallback(async (id:string) => { if(!id)return; const r=await fetch("/api/files/"+encodeURIComponent(id),{cache:"no-store"}); if(r.ok){const d=await r.json();setChatFiles(d.files||[]);} },[]);
+
+  const send = async () => {
     const text = input.trim();
     if (!text || busy || !me) return;
     const activeChatId = chatId || crypto.randomUUID();
