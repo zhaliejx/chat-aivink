@@ -97,7 +97,8 @@ export async function POST(request: NextRequest) {
  const catalogRow=await db.setting.findUnique({where:{key:"model_catalog"}});
  let catalog:string[]=[]; try{catalog=JSON.parse(catalogRow?.value||"[]");}catch{}
  if(!catalog.length)catalog=[process.env.AI_MODEL||""];
- const allowed=Array.isArray((user.plan.features as any)?.models)?(user.plan.features as any).models as string[]:[];
+ const configuredModels=(user.plan.features as any)?.models;
+ const allowed=Array.isArray(configuredModels)?configuredModels:(process.env.AI_MODEL?[process.env.AI_MODEL]:[]);
  const available=catalog.filter(m=>allowed.includes(m));
  const model=body.model&&available.includes(body.model)?body.model:(!body.model&&available.includes(process.env.AI_MODEL||"")?process.env.AI_MODEL!:available[0]);
  if(!model)return NextResponse.json({error:"No models are enabled for your plan. Contact an administrator."},{status:403});
