@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createElement, useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowUp, Bot, Check, ChevronDown, CircleHelp, CircleUserRound, Command,
   FolderKanban, FolderPlus, LogOut, MessageSquarePlus, Plus, Settings2,
@@ -38,7 +38,7 @@ function InlineMarkdown({ text }: { text: string }) {
 function MarkdownContent({ content }: { content: string }) {
   const [copied, setCopied] = useState(-1);
   const lines = content.replace(/\r\n?/g,"\n").split("\n");
-  const blocks: React.ReactNode[] = [];
+  const blocks: ReturnType<typeof createElement>[] = [];
   let i = 0;
   const copy = async (value: string, index: number) => {
     try { await navigator.clipboard.writeText(value); setCopied(index); window.setTimeout(() => setCopied(-1), 1400); } catch {}
@@ -62,7 +62,7 @@ function MarkdownContent({ content }: { content: string }) {
       continue;
     }
     const heading=line.match(/^(#{1,6})\s+(.+)$/);
-    if (heading) { const level=heading[1].length; const Tag=("h"+level) as keyof JSX.IntrinsicElements; blocks.push(<Tag className="md-heading" key={"h"+i}><InlineMarkdown text={heading[2]}/></Tag>); i++; continue; }
+    if (heading) { const level=heading[1].length; blocks.push(createElement(("h"+level) as "h1"|"h2"|"h3"|"h4"|"h5"|"h6", { className:"md-heading", key:"h"+i }, <InlineMarkdown text={heading[2]}/>)); i++; continue; }
     if (/^\s*([-*_])\1\1+\s*$/.test(line)) { blocks.push(<hr className="md-rule" key={"hr"+i}/>); i++; continue; }
     if (/^>\s?/.test(line)) { const quote:string[]=[]; while(i<lines.length && /^>\s?/.test(lines[i])) quote.push(lines[i++].replace(/^>\s?/,"")); blocks.push(<blockquote className="md-quote" key={"q"+i}><InlineMarkdown text={quote.join("\n")}/></blockquote>); continue; }
     if (/^\s*[-*+]\s+/.test(line) || /^\s*\d+[.)]\s+/.test(line)) {
