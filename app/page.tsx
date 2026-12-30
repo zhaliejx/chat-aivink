@@ -55,7 +55,14 @@ export default function Home() {
   const [planCredits, setPlanCredits] = useState("50");
   const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
   const [userCount, setUserCount] = useState(0);
-  const [requestCount, setRequestCount] = useState(0);\n  const [modelCatalog, setModelCatalog] = useState<string[]>([]);\n  const [modelCatalogText, setModelCatalogText] = useState("");\n  const [availableModels, setAvailableModels] = useState<string[]>([]);\n  const [selectedModel, setSelectedModel] = useState("");\n  const [chatId, setChatId] = useState("");\n  const [streamStatus, setStreamStatus] = useState("");\n  const [artifacts, setArtifacts] = useState<Array<{name:string;url:string;details:string}>>([]);
+  const [requestCount, setRequestCount] = useState(0);
+  const [modelCatalog, setModelCatalog] = useState<string[]>([]);
+  const [modelCatalogText, setModelCatalogText] = useState("");
+  const [availableModels, setAvailableModels] = useState<string[]>([]);
+  const [selectedModel, setSelectedModel] = useState("");
+  const [chatId, setChatId] = useState("");
+  const [streamStatus, setStreamStatus] = useState("");
+  const [artifacts, setArtifacts] = useState<Array<{name:string;url:string;details:string}>>([]);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
