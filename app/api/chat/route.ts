@@ -56,6 +56,50 @@ async function runTool(name:string,args:any,userId:string,chatId:string) {
     await db.chatFile.upsert({where:{userId_chatId_path:{userId,chatId,path}},update:{content,isBinary:true,mimeType:"application/zip"},create:{userId,chatId,path,content,isBinary:true,mimeType:"application/zip"}});
     return {ok:true,path,files:files.length,bytes:zip.length,downloadUrl:"/api/files/"+encodeURIComponent(chatId)+"/aivink-files.zip"};
   }
+  if (name === "run_command") {
+    const command = typeof args.command === "string" ? args.command.trim() : "";
+    if (!command || command.length > 12000) throw new Error("Provide a non-empty shell command under 12,000 characters.");
+    const runnerUrl = (process.env.SANDBOX_RUNNER_URL || "").replace(/\\/$/, "");
+    const runnerSecret = process.env.SANDBOX_RUNNER_SECRET || "";
+    if (!runnerUrl || runnerSecret.length < 48) throw new Error("The Aivink sandbox runner is not configured yet.");
+    const account = await db.user.findUnique({ where: { id: userId }, include: { plan: true } });
+    const features = account?.plan.features && typeof account.plan.features === "object" && !Array.isArray(account.plan.features) ? account.plan.features as Record<string, unknown> : {};
+    const limit = Number(features.sandboxConcurrency || 0);
+    if (!Number.isInteger(limit) || limit < 1) throw new Error("Command execution is not enabled on your current plan.");
+    const settingKey = "sandbox:" + chatId;
+    const now = Date.now();
+    await db.$transaction(async tx => {
+      await tx.$queryRawUnsafe("SELECT pg_advisory_xact_lock(hashtext($1))", userId);
+      const rows = await tx.userSetting.findMany({ where: { userId, key: { startsWith: "sandbox:" } }, select: { key: true, value: true } });
+      const active = rows.filter(row => {
+        try { const state = JSON.parse(row.value); return state?.active === true && Number(state.lastUsed) > now - 15 * 60 * 1000; }
+        catch { return false; }
+      });
+      const alreadyActive = active.some(row => row.key === settingKey);
+      if (!alreadyActive && active.length >= limit) throw new Error("Your plan allows " + limit + " concurrent sandbox" + (limit === 1 ? "" : "es") + ". Stop or wait for an existing sandbox to become idle.");
+      await tx.userSetting.upsert({
+        where: { userId_key: { userId, key: settingKey } },
+        update: { value: JSON.stringify({ active: true, lastUsed: now }) },
+        create: { userId, key: settingKey, value: JSON.stringify({ active: true, lastUsed: now }) }
+      });
+    });
+    try {
+      const response = await fetch(runnerUrl + "/v1/exec", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer " + runnerSecret },
+        body: JSON.stringify({ userId, chatId, command }),
+        signal: AbortSignal.timeout(135000),
+        cache: "no-store"
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "Sandbox runner returned " + response.status + ".");
+      await db.userSetting.update({ where: { userId_key: { userId, key: settingKey } }, data: { value: JSON.stringify({ active: true, lastUsed: Date.now() }) } });
+      return result;
+    } catch (error) {
+      await db.userSetting.update({ where: { userId_key: { userId, key: settingKey } }, data: { value: JSON.stringify({ active: false, lastUsed: Date.now() }) } }).catch(() => {});
+      throw error;
+    }
+  }
   if (name === "web_search") {
     const query=String(args.query||"").trim().slice(0,240); if(!query) throw new Error("A search query is required.");
     const response=await fetch("https://html.duckduckgo.com/html/?q="+encodeURIComponent(query),{headers:{"User-Agent":"Mozilla/5.0 AivinkSearch/1.0"},signal:AbortSignal.timeout(12000)});
@@ -73,7 +117,8 @@ const tools = [
  {type:"function",function:{name:"read_temp_file",description:"Read a text file from this chat's isolated /tmp workspace.",parameters:{type:"object",properties:{path:{type:"string"}},required:["path"]}}},
  {type:"function",function:{name:"list_temp_files",description:"List files currently available in this chat's /tmp workspace.",parameters:{type:"object",properties:{},required:[]}}},
  {type:"function",function:{name:"zip_temp_files",description:"Create a ZIP archive from files in this chat's /tmp workspace. Omit paths to include every file.",parameters:{type:"object",properties:{paths:{type:"array",items:{type:"string"},description:"Optional file paths to include"}},required:[]}}},
- {type:"function",function:{name:"web_search",description:"Search the public web and return concise results with titles, snippets, and URLs.",parameters:{type:"object",properties:{query:{type:"string"}},required:["query"]}}}
+ {type:"function",function:{name:"web_search",description:"Search the public web and return concise results with titles, snippets, and URLs.",parameters:{type:"object",properties:{query:{type:"string"}},required:["query"]}}},
+ {type:"function",function:{name:"run_command",description:"Run a shell command in this conversation's isolated Linux sandbox. The sandbox has a persistent /workspace directory, Python, Node.js, npm, Git, zip and common command-line tools. It has no network access. Commands time out after 120 seconds; files persist for seven days after inactivity. Use this for code execution, builds, file processing and testing.",parameters:{type:"object",properties:{command:{type:"string",description:"Shell command to execute inside the isolated sandbox."}},required:["command"]}}}
 ];
 async function readOpenAIStream(response:Response,onText:(s:string)=>void,onReasoning:(s:string)=>void) {
  const reader=response.body!.getReader(); const decoder=new TextDecoder(); let buffer=""; let text=""; const calls:Record<number,any>={};
@@ -123,7 +168,7 @@ export async function POST(request: NextRequest) {
  ]);
  if(body.projectId&&!project){await db.user.update({where:{id:userId},data:{requestUnitsRemaining:{increment:1}}});return NextResponse.json({error:"Project not found. Credit refunded."},{status:404});}
  const context=[project?"Project: "+project.title+(project.description?"\n"+project.description:""):"",selectedSkills.length?"Relevant user skills:\n"+selectedSkills.map(s=>"## "+s.name+"\n"+s.instructions).join("\n\n"):""].filter(Boolean).join("\n\n");
- const system=[setting?.value||"You are Aivink, a concise and capable AI assistant. Avoid filler, repeated disclaimers, and generic introductions.",context,"You have tools for isolated per-chat temporary files under /tmp, ZIP creation, and public web search. Use tools when the task requires them. Never claim a file was created unless the tool confirms it. When using web_search, cite useful source URLs inline. Format answers with standard Markdown when it improves readability: fenced code blocks with language tags, tables for structured comparisons, headings, lists, blockquotes, inline code, and bold emphasis. Keep formatting clean and avoid unnecessary decoration. For models that support it, stream a separate user-facing explanation in the dedicated reasoning_summary field (or user_reasoning field). This must be a concise rationale or progress summary written for the user, not private internal chain-of-thought, hidden scratchpad, or raw deliberation. Do not put this explanation in the answer content stream. Keep user-facing progress concise."].filter(Boolean).join("\n\n");
+ const system=[setting?.value||"You are Aivink, a concise and capable AI assistant. Avoid filler, repeated disclaimers, and generic introductions.",context,"You have tools for isolated per-chat temporary files under /tmp, ZIP creation, public web search, and a contained Linux command sandbox. Use run_command for shell commands, code execution, builds, and file processing. The sandbox has no network access and a persistent /workspace directory. Never claim a command succeeded unless the tool confirms it. Use tools when the task requires them. Never claim a file was created unless the tool confirms it. When using web_search, cite useful source URLs inline. Format answers with standard Markdown when it improves readability: fenced code blocks with language tags, tables for structured comparisons, headings, lists, blockquotes, inline code, and bold emphasis. Keep formatting clean and avoid unnecessary decoration. For models that support it, stream a separate user-facing explanation in the dedicated reasoning_summary field (or user_reasoning field). This must be a concise rationale or progress summary written for the user, not private internal chain-of-thought, hidden scratchpad, or raw deliberation. Do not put this explanation in the answer content stream. Keep user-facing progress concise."].filter(Boolean).join("\n\n");
  const stream=new ReadableStream({async start(controller){
   try{
    const messages:any[]=[{role:"system",content:system},...incomingMessages];
@@ -137,7 +182,7 @@ export async function POST(request: NextRequest) {
     messages.push({role:"assistant",content:result.text||null,tool_calls:calls});
     for(const call of calls){
       let args:any={};try{args=JSON.parse(call.function.arguments||"{}");}catch{}
-      sendEvent(controller,{type:"status",label:({write_temp_file:"Writing "+String(args.path||"file"),read_temp_file:"Reading "+String(args.path||"file"),list_temp_files:"Listing temporary files",zip_temp_files:"Creating ZIP archive",web_search:"Searching the web"} as Record<string,string>)[call.function.name]||"Using a tool"});
+      sendEvent(controller,{type:"status",label:({write_temp_file:"Writing "+String(args.path||"file"),read_temp_file:"Reading "+String(args.path||"file"),list_temp_files:"Listing temporary files",zip_temp_files:"Creating ZIP archive",web_search:"Searching the web",run_command:"Running command in isolated sandbox"} as Record<string,string>)[call.function.name]||"Using a tool"});
       let output:any;try{output=await runTool(call.function.name,args,userId,chatId);}catch(e){output={error:e instanceof Error?e.message:"Tool failed"};}
       if(output?.downloadUrl)sendEvent(controller,{type:"artifact",name:output.path?.split("/").pop()||"Download",url:output.downloadUrl,details:output.files?output.files+" files · "+output.bytes+" bytes":output.bytes+" bytes"});
       messages.push({role:"tool",tool_call_id:call.id,content:JSON.stringify(output)});
