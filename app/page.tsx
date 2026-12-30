@@ -202,7 +202,8 @@ export default function Home() {
     const text = input.trim();
     if (!text || busy || !me) return;
     const activeChatId = chatId || crypto.randomUUID();
-    if (!chatId) setChatId(activeChatId);\n    refreshChatFiles(activeChatId);
+    if (!chatId) setChatId(activeChatId);
+    refreshChatFiles(activeChatId);
     const next = [...messages, { role: "user" as const, content: text }];
     setMessages([...next, { role: "assistant", content: "" }]); setInput(""); setBusy(true); setStreamStatus("Thinking…");
     try {
