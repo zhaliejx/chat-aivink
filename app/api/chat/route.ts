@@ -32,7 +32,7 @@ async function runTool(name:string,args:any,userId:string,chatId:string) {
   if (name === "write_temp_file") {
     const path=safePath(args.path); if (typeof args.content !== "string" || args.content.length > 1_000_000) throw new Error("File content must be text under 1 MB.");
     await db.chatFile.upsert({ where:{userId_chatId_path:{userId,chatId,path}}, update:{content:args.content,isBinary:false,mimeType:"text/plain"}, create:{userId,chatId,path,content:args.content} });
-    return {ok:true,path,bytes:Buffer.byteLength(args.content),message:"File saved in this chat's temporary workspace."};
+    return {ok:true,path,bytes:Buffer.byteLength(args.content),message:"File saved in this chat's temporary workspace.",downloadUrl:"/api/files/"+encodeURIComponent(chatId)+"/"+path.replace(/^\/tmp\//,"").split("/").map(encodeURIComponent).join("/")};
   }
   if (name === "read_temp_file") {
     const path=safePath(args.path); const file=await db.chatFile.findUnique({where:{userId_chatId_path:{userId,chatId,path}}});
@@ -98,6 +98,7 @@ export async function POST(request: NextRequest) {
  const available=catalog.filter(m=>allowed.includes(m));
  const model=body.model&&available.includes(body.model)?body.model:(!body.model&&available.includes(process.env.AI_MODEL||"")?process.env.AI_MODEL!:available[0]);
  if(!model)return NextResponse.json({error:"No models are enabled for your plan. Contact an administrator."},{status:403});
+ await db.chatFile.deleteMany({where:{userId,updatedAt:{lt:new Date(Date.now()-24*60*60*1000)}}});
  const today=phtDate(); if(user.resetDatePht!==today)await db.user.update({where:{id:userId},data:{resetDatePht:today,requestUnitsRemaining:user.plan.dailyCredits*50}});
  const debit=await db.user.updateMany({where:{id:userId,requestUnitsRemaining:{gt:0},resetDatePht:today},data:{requestUnitsRemaining:{decrement:1}}});
  if(debit.count!==1)return NextResponse.json({error:"Daily request allowance exhausted. Your credits reset at midnight PHT."},{status:429});
@@ -126,7 +127,7 @@ export async function POST(request: NextRequest) {
       let args:any={};try{args=JSON.parse(call.function.arguments||"{}");}catch{}
       sendEvent(controller,{type:"status",label:({write_temp_file:"Writing "+String(args.path||"file"),read_temp_file:"Reading "+String(args.path||"file"),list_temp_files:"Listing temporary files",zip_temp_files:"Creating ZIP archive",web_search:"Searching the web"} as Record<string,string>)[call.function.name]||"Using a tool"});
       let output:any;try{output=await runTool(call.function.name,args,userId,body.chatId);}catch(e){output={error:e instanceof Error?e.message:"Tool failed"};}
-      if(output?.downloadUrl)sendEvent(controller,{type:"artifact",name:"aivink-files.zip",url:output.downloadUrl,details:output.files+" files · "+output.bytes+" bytes"});
+      if(output?.downloadUrl)sendEvent(controller,{type:"artifact",name:output.path?.split("/").pop()||"Download",url:output.downloadUrl,details:output.files?output.files+" files · "+output.bytes+" bytes":output.bytes+" bytes"});
       messages.push({role:"tool",tool_call_id:call.id,content:JSON.stringify(output)});
     }
    }
