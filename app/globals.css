@@ -182,3 +182,97 @@ button,input,textarea{font:inherit}button{cursor:pointer}a{color:inherit}
 .category-remove{display:grid;place-items:center;padding:6px;border:0;background:transparent;color:#637b98;opacity:.65}
 .category-remove:hover{color:#ff9292;opacity:1}
 .theme-light .category-filter:has(button.selected){background:#eaf2fc;border-color:#d5e4f5}
+
+
+/* Aivink brand system: charcoal black + the site's mint mark */
+@import url('https://aivink.xyz/assets/fonts/fonts.css?v=1');
+:root{--bg:#05080a;--sidebar:#080d0e;--surface:#0b1112;--surface-2:#111a19;--line:#1b2926;--muted:#899a95;--text:#edf7f3;--blue:#35e6b8;--blue-strong:#13b98d}
+body{background:radial-gradient(ellipse at 70% 0%,rgba(53,230,184,.075),transparent 36%),#05080a}
+.brand-logo{display:block;width:29px;height:29px;object-fit:contain;flex:0 0 29px}
+.sidebar-brand-row{display:flex;align-items:center;justify-content:space-between;min-height:36px}
+.sidebar .brand{height:36px;gap:9px;padding:0 8px}
+.sidebar .brand-name{font:750 19px/1 var(--font-display);letter-spacing:-.9px;color:#f3fbf8}
+.brand-tagline{padding-left:46px;color:#78938a}
+.primary,.discord-button{background:#35e6b8;color:#04110d;box-shadow:0 7px 22px #35e6b81c}
+.primary:hover,.discord-button:hover{background:#5af0c9;color:#04110d}
+.side-link.active{background:#10251f;color:#baffea}
+.new-chat{border-color:#24483e;background:#0d1916}
+.credit-balance{border-color:#235b4b;background:#0c1b17;color:#a8f5dd}
+.credit-dot{background:#35e6b8;box-shadow:0 0 10px #35e6b8}
+.composer:focus-within{border-color:#35a989;box-shadow:0 0 0 3px #35e6b81c,0 16px 55px #0005}
+.project-open,.back-to-projects{color:#70eac7}
+.project-folder,.skill-symbol{background:#102720;color:#69e9c3}
+.form-panel,.project-card,.skill-card,.settings-section{border-color:#20362f}
+.eyebrow{color:#72daba}
+.brand-period,.mobile-brand span{color:#35e6b8}
+.top-signin{background:#35e6b8;color:#04110d}
+.sidebar-close,.mobile-sidebar-pill{display:none}
+.sidebar-backdrop{display:none}
+
+@media(max-width:760px){
+  .app-shell{min-height:100dvh}
+  .main-panel{width:100%;min-width:0}
+  .sidebar{position:fixed;inset:0 auto 0 0;z-index:80;width:min(310px,86vw);height:100dvh;min-height:0;flex:0 0 auto;padding:calc(18px + env(safe-area-inset-top)) 16px calc(18px + env(safe-area-inset-bottom));overflow-y:auto;background:#080d0e;border-right:1px solid #233a32;box-shadow:24px 0 70px #0009;transform:translateX(-110%);transition:transform .24s cubic-bezier(.2,.8,.2,1);visibility:hidden}
+  .sidebar.mobile-open{transform:translateX(0);visibility:visible}
+  .sidebar-backdrop{display:block;position:fixed;inset:0;z-index:70;width:100%;height:100%;padding:0;border:0;background:#0009;opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s;backdrop-filter:blur(3px)}
+  .sidebar-backdrop.visible{opacity:1;visibility:visible}
+  .sidebar-brand-row{width:100%;margin-bottom:8px}
+  .sidebar .brand{padding:0 4px}
+  .sidebar .brand-name{display:block;font-size:20px}
+  .sidebar .brand-logo{width:31px;height:31px;flex-basis:31px}
+  .sidebar-close{display:grid;place-items:center;width:36px;height:36px;border:1px solid #263b34;border-radius:11px;background:#101a17;color:#c6d9d1}
+  .brand-tagline{display:block;padding:2px 4px 0 44px;font-size:8px}
+  .sidebar .new-chat{display:flex;justify-content:flex-start;margin-top:24px;padding:12px}
+  .sidebar .new-chat span{display:inline}
+  .sidebar .new-chat .shortcut{display:none}
+  .sidebar .sidebar-section{margin-top:27px}
+  .sidebar .sidebar-label{display:block}
+  .sidebar .side-link,.sidebar .side-link:not(.active){display:flex;justify-content:flex-start;gap:11px;min-height:42px;padding:11px 12px;font-size:12px}
+  .sidebar .side-link svg{width:17px;height:17px}
+  .sidebar .nav-count{display:inline;margin-left:auto}
+  .sidebar .sidebar-foot{align-items:stretch}
+  .sidebar .account-card{justify-content:flex-start;gap:10px;padding:12px 4px 0}
+  .sidebar .account-info{display:block;min-width:0}
+  .sidebar .account-card .quiet-icon{display:grid}
+  .sidebar .discord-button{display:flex}
+  .topbar{height:62px;flex-basis:62px;padding:0 13px;gap:8px}
+  .topbar-left{gap:9px;min-width:0}
+  .mobile-sidebar-pill{display:flex;align-items:center;gap:8px;min-height:38px;padding:0 12px;border:1px solid #28483d;border-radius:999px;background:#0d1916;color:#d8f6eb;font-size:11px;font-weight:650;white-space:nowrap}
+  .mobile-sidebar-pill svg{color:#62e4bd}
+  .mobile-brand{display:flex;align-items:center;gap:7px;font:750 14px var(--font-display);color:#effbf6;white-space:nowrap}
+  .mobile-brand img{width:23px;height:23px;object-fit:contain}
+  .workspace-title,.topbar-divider{display:none}
+  .current-view{font-size:11px;white-space:nowrap}
+  .current-project{max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .top-actions{gap:7px}
+  .credit-balance{padding:7px 9px;font-size:10px;white-space:nowrap}
+  .credit-balance span:last-child{display:none}
+  .page-wrap{width:calc(100% - 28px);margin:25px auto 45px}
+  .page-heading{align-items:flex-start;gap:12px}
+  .page-heading h1{font-size:28px}
+  .page-heading p{max-width:340px;font-size:11px}
+  .page-heading>.primary{flex:0 0 auto;padding:9px 11px;font-size:10px}
+  .project-grid{grid-template-columns:1fr}
+  .skill-card{align-items:flex-start;gap:9px}
+  .skill-details{padding-top:3px}
+  .skill-card .quiet-icon{flex:0 0 32px}
+  .category-toolbar{align-items:stretch}
+  .filter-pills{gap:5px}
+  .form-panel{width:100%}
+  .settings-section{padding:15px}
+  .setting-row{gap:10px}
+  .setting-row>div{min-width:0}
+  .setting-row select{min-width:112px;max-width:45vw}
+  .chat-layout{width:calc(100% - 24px);min-height:calc(100dvh - 62px)}
+  .composer-area{padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+  .admin-wrap{width:calc(100% - 26px);margin:22px auto}
+}
+@media(max-width:420px){
+  .mobile-sidebar-pill{width:39px;min-width:39px;justify-content:center;padding:0}
+  .mobile-sidebar-pill span{display:none}
+  .mobile-brand{font-size:13px}
+  .current-view{max-width:76px;overflow:hidden;text-overflow:ellipsis}
+  .credit-balance{gap:5px;padding:6px 7px}
+  .page-heading>.primary{font-size:0;gap:0;width:36px;height:36px;justify-content:center;padding:0}
+  .page-heading>.primary svg{width:17px;height:17px}
+}
