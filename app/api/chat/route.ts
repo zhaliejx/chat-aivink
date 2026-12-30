@@ -49,6 +49,8 @@ async function runTool(name:string,args:any,userId:string,chatId:string) {
     const rows=await db.chatFile.findMany({where:requested.length?where:{userId,chatId,path:{not:"/tmp/aivink-files.zip"}},orderBy:{path:"asc"}});
     if(!rows.length) throw new Error("There are no matching files to zip.");
     const files=rows.map(f=>({name:f.path.replace(/^\/tmp\//,""),data:f.isBinary?Buffer.from(f.content,"base64"):Buffer.from(f.content,"utf8")}));
+    const totalBytes=files.reduce((sum,file)=>sum+file.data.length,0);
+    if(totalBytes>10_000_000) throw new Error("ZIP input is limited to 10 MB per archive.");
     const zip=makeZip(files); const path="/tmp/aivink-files.zip"; const content=zip.toString("base64");
     await db.chatFile.upsert({where:{userId_chatId_path:{userId,chatId,path}},update:{content,isBinary:true,mimeType:"application/zip"},create:{userId,chatId,path,content,isBinary:true,mimeType:"application/zip"}});
     return {ok:true,path,files:files.length,bytes:zip.length,downloadUrl:"/api/files/"+encodeURIComponent(chatId)+"/aivink-files.zip"};
