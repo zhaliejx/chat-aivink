@@ -94,7 +94,8 @@ export async function PATCH(request: NextRequest) {
     const models = [...new Set(body.models.filter((m): m is string => typeof m === "string").slice(0, 200))];
     const plan = await db.plan.findUnique({ where: { id: body.id } });
     if (!plan) return NextResponse.json({ error: "Plan not found." }, { status: 404 });
-    await db.plan.update({ where: { id: plan.id }, data: { features: { models } } });
+    const currentFeatures = (plan.features && typeof plan.features === "object" && !Array.isArray(plan.features)) ? plan.features as Record<string, unknown> : {};
+    await db.plan.update({ where: { id: plan.id }, data: { features: { ...currentFeatures, models } } });
     return NextResponse.json({ ok: true });
   }
   if (body.action === "save-plan" && typeof body.name === "string" && Number.isInteger(body.dailyCredits) && (body.dailyCredits as number) >= 0 && (body.dailyCredits as number) <= 100000) {
