@@ -15,7 +15,7 @@ type Project = { id: string; title: string; description: string; categoryId: str
 type Skill = { id: string; name: string; description: string; instructions: string; enabled: boolean };
 type Preferences = { theme: string; accent: string; enterToSend: boolean; compactMode: boolean; showSuggestions: boolean };
 
-const defaults: Preferences = { theme: "dark", accent: "blue", enterToSend: true, compactMode: false, showSuggestions: true };
+const defaults: Preferences = { theme: "dark", accent: "green", enterToSend: true, compactMode: false, showSuggestions: true };
 const starters = [
   { icon: Sparkles, title: "Explore an idea", prompt: "Help me explore and develop an idea." },
   { icon: WandSparkles, title: "Create something", prompt: "Help me create something thoughtful and original." },
@@ -40,7 +40,7 @@ export default function Home() {
   const [projectDescription, setProjectDescription] = useState("");
   const [projectCategory, setProjectCategory] = useState("");
   const [categoryName, setCategoryName] = useState("");
-  const [categoryColor, setCategoryColor] = useState("#5797e8");
+  const [categoryColor, setCategoryColor] = useState("#35e6b8");
   const [skillName, setSkillName] = useState("");
   const [skillDescription, setSkillDescription] = useState("");
   const [skillInstructions, setSkillInstructions] = useState("");
@@ -100,7 +100,7 @@ export default function Home() {
   const createCategory = async () => {
     const r = await fetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "category", name: categoryName, color: categoryColor }) });
     const d = await r.json(); if (!r.ok) { setNotice(d.error); return; }
-    setCategoryName(""); setCategoryColor("#5797e8"); setShowCategoryForm(false); setNotice("Category created."); loadWorkspace();
+    setCategoryName(""); setCategoryColor("#35e6b8"); setShowCategoryForm(false); setNotice("Category created."); loadWorkspace();
   };
   const createProject = async () => {
     const r = await fetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "project", title: projectTitle, description: projectDescription, categoryId: projectCategory || null }) });
@@ -214,7 +214,7 @@ export default function Home() {
         {notice && <p className="notice">{notice}</p>}
       </div> : view === "settings" ? <div className="page-wrap settings-wrap">
         <div className="page-heading"><div><span className="eyebrow">PREFERENCES</span><h1>Settings</h1><p>Configure how your Aivink workspace behaves.</p></div></div>
-        <section className="settings-section"><div className="settings-section-title"><Palette size={18}/><div><h2>Appearance</h2><p>Choose the look and feel of your workspace.</p></div></div><div className="setting-row"><div><b>Theme</b><small>Choose your preferred color mode.</small></div><select value={preferences.theme} onChange={e=>savePreference("theme",e.target.value)}><option value="dark">Dark</option><option value="light">Light</option><option value="system">System default</option></select></div><div className="setting-row"><div><b>Accent color</b><small>Set the interface highlight color.</small></div><select value={preferences.accent} onChange={e=>savePreference("accent",e.target.value)}><option value="blue">Aivink blue</option><option value="violet">Violet</option><option value="green">Emerald</option></select></div></section>
+        <section className="settings-section"><div className="settings-section-title"><Palette size={18}/><div><h2>Appearance</h2><p>Choose the look and feel of your workspace.</p></div></div><div className="setting-row"><div><b>Theme</b><small>Choose your preferred color mode.</small></div><select value={preferences.theme} onChange={e=>savePreference("theme",e.target.value)}><option value="dark">Dark</option><option value="light">Light</option><option value="system">System default</option></select></div><div className="setting-row"><div><b>Accent color</b><small>Set the interface highlight color.</small></div><select value={preferences.accent} onChange={e=>savePreference("accent",e.target.value)}><option value="green">Aivink green</option></select></div></section>
         <section className="settings-section"><div className="settings-section-title"><SlidersHorizontal size={18}/><div><h2>Chat preferences</h2><p>Adjust the message composer and workspace density.</p></div></div>{([{key:"enterToSend",title:"Enter to send",desc:"Press Enter to send. Shift + Enter creates a new line."},{key:"compactMode",title:"Compact layout",desc:"Reduce spacing across chat and workspace panels."},{key:"showSuggestions",title:"Show prompt suggestions",desc:"Display starter prompts when opening a new chat."}] as const).map(item=><div className="setting-row" key={item.key}><div><b>{item.title}</b><small>{item.desc}</small></div><button className={"switch " +(preferences[item.key]?"on":"")} onClick={()=>savePreference(item.key,!preferences[item.key])} aria-label={"Toggle "+item.title}><span/></button></div>)}</section>
         <section className="settings-section account-settings"><div className="settings-section-title"><CircleUserRound size={18}/><div><h2>Account</h2><p>Your Aivink identity and current allowance.</p></div></div><div className="account-summary"><div className="avatar">{me?.avatar?<img src={me.avatar} alt=""/>:<CircleUserRound size={18}/>}</div><div><b>{me?.username || "Not signed in"}</b><small>{me?.plan || "Guest"} plan · {me?.credits.toFixed(2) || "0"} credits available</small></div><a href="/api/auth/logout" className="secondary" onClick={async e=>{e.preventDefault();await fetch("/api/auth/logout",{method:"POST"});setMe(null);}}>Sign out</a></div></section>
         {notice && <p className="notice">{notice}</p>}
