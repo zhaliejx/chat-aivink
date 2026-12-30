@@ -39,6 +39,7 @@ export default function Home() {
   const [projectDescription, setProjectDescription] = useState("");
   const [projectCategory, setProjectCategory] = useState("");
   const [categoryName, setCategoryName] = useState("");
+  const [categoryColor, setCategoryColor] = useState("#5797e8");
   const [skillName, setSkillName] = useState("");
   const [skillDescription, setSkillDescription] = useState("");
   const [skillInstructions, setSkillInstructions] = useState("");
@@ -96,9 +97,9 @@ export default function Home() {
     if (!r.ok) setNotice("Could not save that preference.");
   };
   const createCategory = async () => {
-    const r = await fetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "category", name: categoryName }) });
+    const r = await fetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "category", name: categoryName, color: categoryColor }) });
     const d = await r.json(); if (!r.ok) { setNotice(d.error); return; }
-    setCategoryName(""); setShowCategoryForm(false); setNotice("Category created."); loadWorkspace();
+    setCategoryName(""); setCategoryColor("#5797e8"); setShowCategoryForm(false); setNotice("Category created."); loadWorkspace();
   };
   const createProject = async () => {
     const r = await fetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "project", title: projectTitle, description: projectDescription, categoryId: projectCategory || null }) });
@@ -198,7 +199,7 @@ export default function Home() {
         <div className="page-heading"><div><span className="eyebrow">YOUR WORKSPACE</span><h1>Projects</h1><p>Keep related work, context, and conversations organized.</p></div><button className="primary" onClick={()=>setShowProjectForm(!showProjectForm)}><Plus size={16}/> New project</button></div>
         {showProjectForm && <section className="form-panel"><div className="form-title"><h2>Create a project</h2><button className="quiet-icon" onClick={()=>setShowProjectForm(false)}><X size={17}/></button></div><input value={projectTitle} onChange={e=>setProjectTitle(e.target.value)} placeholder="Project name" maxLength={80}/><textarea value={projectDescription} onChange={e=>setProjectDescription(e.target.value)} placeholder="What are you working on? (optional)" rows={3}/><select value={projectCategory} onChange={e=>setProjectCategory(e.target.value)}><option value="">No category</option>{categories.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select><div className="form-actions"><button className="secondary" onClick={()=>setShowProjectForm(false)}>Cancel</button><button className="primary" onClick={createProject} disabled={!projectTitle.trim()}>Create project</button></div></section>}
         <div className="category-toolbar"><div className="filter-pills"><button className={categoryFilter==="all"?"selected":""} onClick={()=>setCategoryFilter("all")}>All projects <span>{projects.length}</span></button>{categories.map(c=><button key={c.id} className={categoryFilter===c.id?"selected":""} onClick={()=>setCategoryFilter(c.id)}><i style={{background:c.color}}/>{c.name}</button>)}</div><button className="secondary" onClick={()=>setShowCategoryForm(!showCategoryForm)}><FolderPlus size={15}/> Category</button></div>
-        {showCategoryForm && <div className="inline-create"><input value={categoryName} onChange={e=>setCategoryName(e.target.value)} placeholder="New category name" maxLength={32}/><button className="primary" onClick={createCategory} disabled={!categoryName.trim()}>Add category</button></div>}
+        {showCategoryForm && <div className="inline-create"><input value={categoryName} onChange={e=>setCategoryName(e.target.value)} placeholder="New category name" maxLength={32}/><label className="color-picker-label">Color <input type="color" value={categoryColor} onChange={e=>setCategoryColor(e.target.value)}/></label><button className="primary" onClick={createCategory} disabled={!categoryName.trim()}>Add category</button></div>}
         <div className="project-grid">{projects.filter(p=>categoryFilter==="all"||p.categoryId===categoryFilter).map(p=><article className="project-card" key={p.id}><div className="project-card-top"><span className="project-folder"><FolderKanban size={18}/></span><button className="quiet-icon" title="Delete project" onClick={()=>removeItem("project",p.id)}><Trash2 size={15}/></button></div><h3>{p.title}</h3><p>{p.description || "No project description yet."}</p><div className="project-card-foot">{p.category ? <span className="category-tag"><i style={{background:p.category.color}}/>{p.category.name}</span> : <span className="muted-tag">Uncategorized</span>}<span>{new Date(p.updatedAt).toLocaleDateString()}</span></div><button className="project-open" onClick={()=>{setSelectedProject(p);setMessages([]);go("chat");}}>Open workspace <ArrowUp size={14}/></button></article>)}</div>
         {projects.length===0 && <div className="empty-state"><FolderKanban size={28}/><h2>Your projects start here</h2><p>Create a project to group related work and keep your workspace organized.</p><button className="primary" onClick={()=>setShowProjectForm(true)}><Plus size={15}/> Create your first project</button></div>}
         {notice && <p className="notice">{notice}</p>}
