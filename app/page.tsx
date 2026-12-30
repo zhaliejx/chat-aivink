@@ -110,6 +110,7 @@ export default function Home() {
   const [prompt, setPrompt] = useState("");
   const [planName, setPlanName] = useState("Pro");
   const [planCredits, setPlanCredits] = useState("50");
+  const [planSandboxConcurrency, setPlanSandboxConcurrency] = useState("0");
   const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
   const [userCount, setUserCount] = useState(0);
   const [requestCount, setRequestCount] = useState(0);
@@ -278,9 +279,9 @@ export default function Home() {
     setNotice(r.ok ? "System prompt saved." : "Could not save system prompt.");
   };
   const savePlan = async () => {
-    const r = await fetch("/api/admin", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "save-plan", id: editingPlanId, name: planName, dailyCredits: Number(planCredits) }) });
+    const r = await fetch("/api/admin", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "save-plan", id: editingPlanId, name: planName, dailyCredits: Number(planCredits), sandboxConcurrency: Number(planSandboxConcurrency) }) });
     const d = await r.json();
-    if (r.ok) { setEditingPlanId(null); setPlanName("Pro"); setPlanCredits("50"); await loadAdmin(); setNotice(editingPlanId ? "Plan updated." : "Plan created."); }
+    if (r.ok) { setEditingPlanId(null); setPlanName("Pro"); setPlanCredits("50"); setPlanSandboxConcurrency("0"); await loadAdmin(); setNotice(editingPlanId ? "Plan updated." : "Plan created."); }
     else setNotice(d.error || "Could not save plan.");
   };
 
@@ -320,8 +321,8 @@ export default function Home() {
         <div className="stats"><div><small>Registered users</small><b>{userCount.toLocaleString()}</b></div><div><small>Successful requests</small><b>{requestCount.toLocaleString()}</b></div><div><small>Daily reset</small><b>00:00 PHT</b></div></div>
         <div className="admin-grid">
           <section className="panel"><div className="panel-heading"><div><h2>Plans & allowances</h2><p>Daily credits reset at midnight Philippine Time. 1 credit = 50 requests.</p></div><Settings2 size={18}/></div>
-            {plans.map(p=><div className="plan-entry" key={p.id}><div className="plan-row"><div><b>{p.name}</b><small>{p.description || "No description"} · {p.active ? "Active" : "Inactive"}</small></div><strong>{p.dailyCredits} credits/day</strong><button className="secondary" onClick={()=>{setEditingPlanId(p.id);setPlanName(p.name);setPlanCredits(String(p.dailyCredits));}}>Edit</button></div><div className="plan-model-access"><span>Allowed models</span><div>{modelCatalog.map(model=><label key={model}><input type="checkbox" checked={Array.isArray(p.features?.models) && p.features.models.includes(model)} onChange={e=>togglePlanModel(p,model,e.target.checked)}/>{modelLabel(model)}</label>)}</div></div></div>)}
-            <div className="plan-create"><input value={planName} onChange={e=>setPlanName(e.target.value)} aria-label="Plan name" placeholder="Plan name"/><input value={planCredits} onChange={e=>setPlanCredits(e.target.value)} aria-label="Daily credits" type="number" min="0"/><button className="primary" onClick={savePlan}>{editingPlanId ? "Save changes" : "Add plan"}</button></div>
+            {plans.map(p=><div className="plan-entry" key={p.id}><div className="plan-row"><div><b>{p.name}</b><small>{p.description || "No description"} · {p.active ? "Active" : "Inactive"}</small></div><strong>{p.dailyCredits} credits/day · {p.features?.sandboxConcurrency ?? 0} concurrent sandboxes</strong><button className="secondary" onClick={()=>{setEditingPlanId(p.id);setPlanName(p.name);setPlanCredits(String(p.dailyCredits));setPlanSandboxConcurrency(String(p.features?.sandboxConcurrency ?? 0));}}>Edit</button></div><div className="plan-model-access"><span>Allowed models</span><div>{modelCatalog.map(model=><label key={model}><input type="checkbox" checked={Array.isArray(p.features?.models) && p.features.models.includes(model)} onChange={e=>togglePlanModel(p,model,e.target.checked)}/>{modelLabel(model)}</label>)}</div></div></div>)}
+            <div className="plan-create"><input value={planName} onChange={e=>setPlanName(e.target.value)} aria-label="Plan name" placeholder="Plan name"/><input value={planCredits} onChange={e=>setPlanCredits(e.target.value)} aria-label="Daily credits" type="number" min="0"/><input value={planSandboxConcurrency} onChange={e=>setPlanSandboxConcurrency(e.target.value)} aria-label="Concurrent sandboxes" title="Maximum simultaneous sandboxes per user; 0 disables sandbox access" type="number" min="0" max="20" placeholder="Sandboxes/user"/><button className="primary" onClick={savePlan}>{editingPlanId ? "Save changes" : "Add plan"}</button></div>
           </section>
           <section className="panel"><div className="panel-heading"><div><h2>AI providers</h2><p>Connect an OpenAI-compatible API. Aivink discovers model IDs automatically; API keys are encrypted at rest.</p></div><Bot size={18}/></div>
             <div className="provider-create"><input value={providerName} onChange={e=>setProviderName(e.target.value)} placeholder="Provider name (e.g. OpenRouter)" aria-label="Provider name"/><input value={providerBaseUrl} onChange={e=>setProviderBaseUrl(e.target.value)} placeholder="https://api.example.com/v1" aria-label="Provider API base URL"/><input value={providerApiKey} onChange={e=>setProviderApiKey(e.target.value)} placeholder="API key" aria-label="Provider API key" type="password" autoComplete="new-password"/><button className="primary" onClick={addProvider} disabled={providerBusy}>{providerBusy?"Connecting…":"Connect & fetch models"}</button></div>
