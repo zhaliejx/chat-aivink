@@ -325,3 +325,42 @@ body{background:radial-gradient(ellipse at 70% 0%,rgba(53,230,184,.075),transpar
 .theme-light .filter-pills button.selected,.theme-light .category-filter:has(button.selected){background:#e6f8f1;border-color:#c8ecde;color:#176b50}
 .theme-light .project-folder,.theme-light .skill-symbol{background:#e6f8f1;color:#16845f}
 .theme-light .primary,.theme-light .discord-button,.theme-light .top-signin{background:#13b98d!important;color:#04110d!important}
+
+
+/* Chat surface: finish replacing the original blue palette */
+.welcome-kicker,.eyebrow,.panel-heading>svg,.model-select svg{color:#72daba!important}
+.welcome h1 span,.assistant-mark{color:#35e6b8!important}
+.live-indicator{background:#35e6b8!important;box-shadow:0 0 12px #35e6b8!important}
+.starter-card{border-color:#203b32!important;background:linear-gradient(145deg,#101c17,#0b1310)!important;color:#e0f5eb!important}
+.starter-card:hover{border-color:#32866c!important;background:#12251d!important}
+.starter-icon{background:#123126!important;color:#70eac7!important}
+.starter-arrow{color:#62c9a6!important}
+.composer{border-color:#294239!important;background:#0b1511!important}
+.composer:focus-within{border-color:#35a989!important;box-shadow:0 0 0 3px #35e6b81c,0 16px 55px #0005!important}
+.send-button{background:#35e6b8!important;color:#04110d!important}
+.send-button:hover:not(:disabled){background:#5af0c9!important}
+.send-button:disabled{background:#203b32!important;color:#78998b!important}
+.signin-note{color:#9ad9c1!important}
+.message-avatar{background:#102720!important;color:#70eac7!important}
+.message.user .message-avatar{background:#17251f!important;color:#c1d9cd!important}
+.message.user{border-bottom-color:#1b2926!important}
+.message-name{color:#cce8dc!important}
+.message-content{color:#e0eee7!important}
+.secondary,.quiet-icon:hover{border-color:#294239!important;background:#101a17!important;color:#d5eee2!important}
+.primary{background:#35e6b8!important;color:#04110d!important}
+.primary:hover{background:#5af0c9!important}
+.project-card:hover{border-color:#32866c!important}
+.project-open,.back-to-projects,.empty-state{color:#70eac7!important}
+.category-tag{color:#b6e8d2!important}
+.filter-pills button.selected{border-color:#24483e!important;background:#10251f!important;color:#caffed!important}
+.filter-pills button span{color:#72bda3!important}
+.search-field{border-color:#294239!important;background:#0b1511!important;color:#83cdb4!important}
+.toggle-button:has(svg.lucide-toggle-right){color:#35e6b8!important}
+.switch.on{border-color:#269b78!important;background:#176c54!important}
+.attached-project{border-color:#285b49!important;background:#0e211a!important;color:#9aefd1!important}
+.plan-row strong{color:#9aefd1!important}
+.plan-create input:focus,.panel textarea:focus,.form-panel input:focus,.form-panel textarea:focus,.form-panel select:focus,.inline-create input:focus{border-color:#35a989!important}
+.notice{border-color:#285b49!important;background:#0d211a!important;color:#a8f5dd!important}
+.theme-light .composer{background:#fff!important;border-color:#cdd9e8!important}
+.theme-light .starter-card{background:#fff!important;border-color:#dce9e2!important;color:#203b30!important}
+.theme-light .message-content{color:#263a31!important}
