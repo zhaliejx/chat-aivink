@@ -113,3 +113,18 @@ model UserSetting {
   updatedAt DateTime @updatedAt
   @@unique([userId, key])
 }
+
+
+model ChatFile {
+  id        String   @id @default(cuid())
+  userId    String
+  chatId    String
+  path      String
+  content   String   @db.Text
+  isBinary  Boolean  @default(false)
+  mimeType  String   @default("text/plain")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([userId, chatId, path])
+  @@index([userId, chatId])
+}
