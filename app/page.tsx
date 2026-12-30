@@ -28,6 +28,7 @@ export default function Home() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [view, setView] = useState<"chat" | "projects" | "skills" | "settings">("chat");
   const [categories, setCategories] = useState<Category[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -90,7 +91,7 @@ export default function Home() {
   }, [loadAdmin]);
 
   const openAdmin = () => { setAdminOpen(true); if (location.hash !== "#admin") location.hash = "admin"; else loadAdmin(); };
-  const go = (next: "chat" | "projects" | "skills" | "settings") => { setView(next); setAdminOpen(false); if (location.hash) history.replaceState(null, "", location.pathname); };
+  const go = (next: "chat" | "projects" | "skills" | "settings") => { setView(next); setAdminOpen(false); setMobileNavOpen(false); if (location.hash) history.replaceState(null, "", location.pathname); };
   const savePreference = async (key: keyof Preferences, value: string | boolean) => {
     const next = { ...preferences, [key]: value }; setPreferences(next);
     const r = await fetch("/api/settings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [key]: value }) });
@@ -162,8 +163,9 @@ export default function Home() {
   };
 
   return <main className={"app-shell theme-" + preferences.theme + " accent-" + preferences.accent + (preferences.compactMode ? " compact" : "")}>
-    <aside className="sidebar">
-      <a className="brand" href="/" aria-label="Aivink home"><span className="brand-name">aivink<span className="brand-period">.</span></span></a>
+    <button className={"sidebar-backdrop " + (mobileNavOpen ? "visible" : "")} aria-label="Close navigation" onClick={() => setMobileNavOpen(false)}/>
+    <aside className={"sidebar " + (mobileNavOpen ? "mobile-open" : "")}>
+      <div className="sidebar-brand-row"><a className="brand" href="/" aria-label="Aivink home"><img className="brand-logo" src="https://aivink.xyz/assets/logos/aivink-128.webp" alt="Aivink"/><span className="brand-name">Aivink</span></a><button className="sidebar-close" aria-label="Close sidebar" onClick={() => setMobileNavOpen(false)}><X size={18}/></button></div>
       <div className="brand-tagline">THE FREE ENDPOINT WE ALL SHARE</div>
       <button className="new-chat" onClick={() => { setMessages([]); setSelectedProject(null); go("chat"); setInput(""); inputRef.current?.focus(); }}><MessageSquarePlus size={17}/> <span>New chat</span><span className="shortcut">⌘ K</span></button>
       <div className="sidebar-section"><span className="sidebar-label">WORKSPACE</span>
@@ -181,8 +183,8 @@ export default function Home() {
 
     <section className="main-panel">
       <header className="topbar">
-        <div className="topbar-left"><span className="mobile-brand">aivink<span>.</span></span><span className="workspace-title">Workspace</span><span className="topbar-divider">/</span><span className="current-view">{adminOpen ? "Administration" : view[0].toUpperCase() + view.slice(1)}</span>{selectedProject && view === "chat" && <><span className="topbar-divider">/</span><span className="current-project">{selectedProject.title}</span></>}</div>
-        <div className="top-actions">{me && <div className="credit-balance"><span className="credit-dot"/><b>{me.credits.toFixed(2)}</b><span>credits</span></div>}{me?.isAdmin && <button className="quiet-icon" title="Administration" onClick={openAdmin}><ShieldCheck size={18}/></button>}{!me && <a className="top-signin" href="/api/auth/discord">Sign in <ArrowUp size={14}/></a>}</div>
+        <div className="topbar-left"><button className="mobile-sidebar-pill" onClick={() => setMobileNavOpen(true)} aria-label="Open sidebar"><Menu size={17}/><span>Menu</span></button><span className="mobile-brand"><img src="https://aivink.xyz/assets/logos/aivink-64.png?v=4" alt=""/>Aivink</span><span className="workspace-title">Workspace</span><span className="topbar-divider">/</span><span className="current-view">{adminOpen ? "Administration" : view[0].toUpperCase() + view.slice(1)}</span>{selectedProject && view === "chat" && <><span className="topbar-divider">/</span><span className="current-project">{selectedProject.title}</span></>}</div>
+        <div className="top-actions">{me && <div className="credit-balance"><span className="credit-dot"/><b>{me.credits.toFixed(2)}</b><span>credits</span></div>}{me?.isAdmin && <button className="quiet-icon" title="Administration" onClick={() => { setMobileNavOpen(false); openAdmin(); }}><ShieldCheck size={18}/></button>}{!me && <a className="top-signin" href="/api/auth/discord">Sign in <ArrowUp size={14}/></a>}</div>
       </header>
 
       {adminOpen ? <div className="admin-wrap">
