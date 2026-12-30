@@ -35,3 +35,22 @@ The chat endpoint uses an OpenAI-compatible `POST {AI_BASE_URL}/chat/completions
 - Configure HTTPS and a strong `AUTH_SECRET`.
 - The first version includes plan creation and global prompt management. Plan assignment, model/provider controls, user search, and usage analytics are follow-on admin features.
 - A failed provider request is refunded. Successful requests consume one request unit (1/50 credit).
+
+
+## Personal workspace features
+
+The workspace includes account-scoped projects, project categories, reusable skills, and personal settings.
+
+- Projects and categories are private to the signed-in Discord account.
+- Skills contain reusable instructions. Enabled skills selected in the workspace are added to the system context for chat requests.
+- Opening a project attaches its title and description as context to the chat request.
+- Settings persist theme, accent color, Enter-to-send behavior, compact layout, and prompt suggestions.
+- New Prisma models are defined in \`prisma/schema.prisma\`.
+
+After deploying the schema changes, run this once against the production database:
+
+\`\`\`bash
+npx prisma db push
+\`\`\`
+
+Do not run the migration against a different database than the one configured by the production \`DATABASE_URL\`.
