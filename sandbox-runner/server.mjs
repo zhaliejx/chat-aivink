@@ -117,8 +117,8 @@ function runCommand(name, command) {
     const collect = target => chunk => {
       const data = chunk.toString("utf8");
       total += Buffer.byteLength(data);
-      if (target.length < MAX_OUTPUT) {
-        const remaining = MAX_OUTPUT - target.length;
+      if (target.value.length < MAX_OUTPUT) {
+        const remaining = MAX_OUTPUT - target.value.length;
         if (Buffer.byteLength(data) > remaining) truncated = true;
         target.value += data.slice(0, remaining);
       } else truncated = true;
