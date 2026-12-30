@@ -129,7 +129,7 @@ export default function Home() {
     const activeChatId = chatId || crypto.randomUUID();
     if (!chatId) setChatId(activeChatId);
     const next = [...messages, { role: "user" as const, content: text }];
-    setMessages([...next, { role: "assistant", content: "" }]); setInput(""); setBusy(true); setStreamStatus("Connecting"); setArtifacts([]);
+    setMessages([...next, { role: "assistant", content: "" }]); setInput(""); setBusy(true); setStreamStatus("Connecting");
     try {
       const enabledSkills = skills.filter(s => s.enabled).map(s => s.id);
       const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: next, skillIds: enabledSkills, projectId: selectedProject?.id || null, chatId: activeChatId, model: selectedModel || undefined }) });
@@ -153,7 +153,7 @@ export default function Home() {
           }
         }
         if (buffer.startsWith("data: ")) { try { const event=JSON.parse(buffer.slice(6)); if(event.type==="text"){answer+=event.content||"";} else if(event.type==="error"){streamError=event.error||"Request failed";setStreamStatus(streamError);} } catch {} }
-        setMessages([...next, { role: "assistant", content: answer ? (streamError ? answer + "\\n\\n" + streamError : answer) : (streamError || "The request finished without a text response.") }]);
+        setMessages([...next, { role: "assistant", content: answer ? (streamError ? answer + "\n\n" + streamError : answer) : (streamError || "The request finished without a text response.") }]);
       }
     } catch { setMessages([...next, { role: "assistant", content: "Unable to reach Aivink. Please try again." }]); }
     finally { setBusy(false); setStreamStatus(""); refresh(); }
