@@ -92,6 +92,7 @@ export async function POST(request: NextRequest) {
  const body=await request.json().catch(()=>null) as {messages?:Array<{role:string;content:string}>;model?:string;skillIds?:string[];projectId?:string|null;chatId?:string}|null;
  if(!body?.messages?.length||body.messages.length>80||!body.chatId||!/^[a-zA-Z0-9_-]{8,80}$/.test(body.chatId))return NextResponse.json({error:"Invalid conversation."},{status:400});
  if(body.messages.some(m=>!["user","assistant"].includes(m.role)||typeof m.content!=="string"||m.content.length>30000))return NextResponse.json({error:"Invalid message format."},{status:400});
+ const chatId=body.chatId; const incomingMessages=body.messages;
  const user=await db.user.findUnique({where:{id:userId},include:{plan:true}}); if(!user)return NextResponse.json({error:"Account not found."},{status:401});
  const catalogRow=await db.setting.findUnique({where:{key:"model_catalog"}});
  let catalog:string[]=[]; try{catalog=JSON.parse(catalogRow?.value||"[]");}catch{}
@@ -116,7 +117,7 @@ export async function POST(request: NextRequest) {
  const system=[setting?.value||"You are Aivink, a concise and capable AI assistant. Avoid filler, repeated disclaimers, and generic introductions.",context,"You have tools for isolated per-chat temporary files under /tmp, ZIP creation, and public web search. Use tools when the task requires them. Never claim a file was created unless the tool confirms it. When using web_search, cite useful source URLs inline. Keep user-facing progress concise."].filter(Boolean).join("\n\n");
  const stream=new ReadableStream({async start(controller){
   try{
-   const messages:any[]=[{role:"system",content:system},...body.messages];
+   const messages:any[]=[{role:"system",content:system},...incomingMessages];
    let completed=false;
    for(let step=0;step<7;step++){
     const upstream=await fetch(base+"/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify({model,stream:true,tools,tool_choice:"auto",messages}),signal:AbortSignal.timeout(110000)});
@@ -128,7 +129,7 @@ export async function POST(request: NextRequest) {
     for(const call of calls){
       let args:any={};try{args=JSON.parse(call.function.arguments||"{}");}catch{}
       sendEvent(controller,{type:"status",label:({write_temp_file:"Writing "+String(args.path||"file"),read_temp_file:"Reading "+String(args.path||"file"),list_temp_files:"Listing temporary files",zip_temp_files:"Creating ZIP archive",web_search:"Searching the web"} as Record<string,string>)[call.function.name]||"Using a tool"});
-      let output:any;try{output=await runTool(call.function.name,args,userId,body.chatId);}catch(e){output={error:e instanceof Error?e.message:"Tool failed"};}
+      let output:any;try{output=await runTool(call.function.name,args,userId,chatId);}catch(e){output={error:e instanceof Error?e.message:"Tool failed"};}
       if(output?.downloadUrl)sendEvent(controller,{type:"artifact",name:output.path?.split("/").pop()||"Download",url:output.downloadUrl,details:output.files?output.files+" files · "+output.bytes+" bytes":output.bytes+" bytes"});
       messages.push({role:"tool",tool_call_id:call.id,content:JSON.stringify(output)});
     }
