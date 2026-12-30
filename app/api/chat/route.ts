@@ -46,7 +46,7 @@ async function runTool(name:string,args:any,userId:string,chatId:string) {
   if (name === "zip_temp_files") {
     const requested=Array.isArray(args.paths)?args.paths.slice(0,100):[];
     const where=requested.length?{userId,chatId,path:{in:requested.map(safePath)}}:{userId,chatId};
-    const rows=await db.chatFile.findMany({where,orderBy:{path:"asc"}});
+    const rows=await db.chatFile.findMany({where:requested.length?where:{userId,chatId,path:{not:"/tmp/aivink-files.zip"}},orderBy:{path:"asc"}});
     if(!rows.length) throw new Error("There are no matching files to zip.");
     const files=rows.map(f=>({name:f.path.replace(/^\/tmp\//,""),data:f.isBinary?Buffer.from(f.content,"base64"):Buffer.from(f.content,"utf8")}));
     const zip=makeZip(files); const path="/tmp/aivink-files.zip"; const content=zip.toString("base64");
@@ -111,7 +111,7 @@ export async function POST(request: NextRequest) {
  ]);
  if(body.projectId&&!project){await db.user.update({where:{id:userId},data:{requestUnitsRemaining:{increment:1}}});return NextResponse.json({error:"Project not found. Credit refunded."},{status:404});}
  const context=[project?"Project: "+project.title+(project.description?"\n"+project.description:""):"",selectedSkills.length?"Relevant user skills:\n"+selectedSkills.map(s=>"## "+s.name+"\n"+s.instructions).join("\n\n"):""].filter(Boolean).join("\n\n");
- const system=[setting?.value||"You are Aivink, a concise and capable AI assistant. Avoid filler, repeated disclaimers, and generic introductions.",context,"You have tools for isolated per-chat temporary files under /tmp, ZIP creation, and public web search. Use tools when the task requires them. Never claim a file was created unless the tool confirms it. Keep user-facing progress concise."].filter(Boolean).join("\n\n");
+ const system=[setting?.value||"You are Aivink, a concise and capable AI assistant. Avoid filler, repeated disclaimers, and generic introductions.",context,"You have tools for isolated per-chat temporary files under /tmp, ZIP creation, and public web search. Use tools when the task requires them. Never claim a file was created unless the tool confirms it. When using web_search, cite useful source URLs inline. Keep user-facing progress concise."].filter(Boolean).join("\n\n");
  const stream=new ReadableStream({async start(controller){
   try{
    const messages:any[]=[{role:"system",content:system},...body.messages];
