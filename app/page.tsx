@@ -141,7 +141,7 @@ export default function Home() {
         while (true) {
           const { value, done } = await reader.read(); if (done) break;
           buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split("\\n"); buffer = lines.pop() || "";
+          const lines = buffer.split("\n"); buffer = lines.pop() || "";
           for (const line of lines) if (line.startsWith("data: ")) {
             try {
               const event = JSON.parse(line.slice(6));
