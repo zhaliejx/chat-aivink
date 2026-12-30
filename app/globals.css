@@ -383,3 +383,125 @@ body{background:radial-gradient(ellipse at 70% 0%,rgba(53,230,184,.075),transpar
 .theme-light .model-picker select,.theme-light .plan-model-access label{background:#fff;border-color:#dce9e2;color:#29483d}
 .theme-light .artifact-list a{background:#eaf8f1;border-color:#c8ecde;color:#176b50}
 @media(max-width:600px){.composer-tools{align-items:flex-start;flex-direction:column;gap:6px}.model-picker select{max-width:80vw}.plan-model-access label{font-size:10px}}
+
+
+/* Desktop sidebar: stable rail, clear hierarchy, and a pinned account area */
+@media (min-width: 761px) {
+  .app-shell { min-height: 100dvh; align-items: stretch; }
+  .sidebar {
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
+    width: 264px;
+    min-width: 264px;
+    max-width: 264px;
+    height: 100dvh;
+    min-height: 100dvh;
+    max-height: 100dvh;
+    flex: 0 0 264px;
+    padding: 22px 15px 16px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: #080d0e;
+    border-right: 1px solid #1b2926;
+    box-shadow: 10px 0 36px rgba(0,0,0,.12);
+    scrollbar-width: thin;
+    scrollbar-color: #294239 transparent;
+  }
+  .sidebar-brand-row { min-width: 0; margin: 0 0 2px; }
+  .sidebar .brand {
+    min-width: 0;
+    width: auto;
+    height: 40px;
+    gap: 10px;
+    padding: 0 7px;
+  }
+  .sidebar .brand-logo { width: 30px; height: 30px; flex-basis: 30px; }
+  .sidebar .brand-name { font-size: 21px; letter-spacing: -1px; }
+  .brand-tagline {
+    display: block;
+    padding: 3px 7px 0 47px;
+    color: #718b80;
+    font-size: 8px;
+    letter-spacing: 1.15px;
+    white-space: nowrap;
+  }
+  .sidebar .new-chat {
+    min-height: 43px;
+    margin-top: 27px;
+    padding: 0 12px;
+    border-radius: 9px;
+    font-size: 12px;
+  }
+  .sidebar .shortcut { font-size: 9px; }
+  .sidebar .sidebar-section { margin-top: 30px; }
+  .sidebar .sidebar-label {
+    padding: 0 10px 10px;
+    color: #71877e;
+    font-size: 9px;
+    letter-spacing: 1.45px;
+  }
+  .sidebar .side-link {
+    min-height: 40px;
+    margin: 3px 0;
+    padding: 0 11px;
+    gap: 11px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: #9aada4;
+    font-size: 12px;
+    transition: background .16s ease, color .16s ease, border-color .16s ease;
+  }
+  .sidebar .side-link svg { flex: 0 0 16px; color: #83a497; }
+  .sidebar .side-link.active {
+    border-color: #214638;
+    background: #10251e;
+    color: #c9f7e5;
+  }
+  .sidebar .side-link.active svg { color: #55d9ae; }
+  .sidebar .side-link:not(a):hover,
+  .sidebar .side-link:hover {
+    background: #101d18;
+    color: #e5f8ef;
+  }
+  .sidebar .nav-count {
+    margin-left: auto;
+    color: #719e8a;
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+  }
+  .sidebar-spacer { min-height: 28px; }
+  .sidebar-foot { gap: 5px; padding-top: 12px; border-top: 1px solid #1b2926; }
+  .sidebar-foot > .side-link { margin: 0; }
+  .sidebar .account-card {
+    min-width: 0;
+    margin-top: 9px;
+    padding: 13px 3px 2px;
+    gap: 9px;
+    border-top: 1px solid #1b2926;
+  }
+  .sidebar .avatar { width: 34px; height: 34px; flex-basis: 34px; }
+  .sidebar .account-info { min-width: 0; }
+  .sidebar .account-info b {
+    max-width: 145px;
+    color: #e2f2ea;
+    font-size: 11px;
+  }
+  .sidebar .account-info small { color: #83a093; font-size: 10px; }
+  .sidebar .account-card .quiet-icon { flex: 0 0 32px; width: 32px; height: 32px; }
+  .sidebar .discord-button { margin-top: 8px; padding: 11px 9px; font-size: 11px; }
+  .sidebar-close, .mobile-sidebar-pill, .sidebar-backdrop { display: none !important; }
+  .main-panel { min-width: 0; width: calc(100% - 264px); }
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  .sidebar { width: 238px; min-width: 238px; max-width: 238px; flex-basis: 238px; padding-inline: 13px; }
+  .main-panel { width: calc(100% - 238px); }
+  .topbar { padding-inline: 22px; }
+}
+@media (min-width: 761px) and (max-height: 620px) {
+  .sidebar { padding-top: 14px; padding-bottom: 12px; }
+  .sidebar .new-chat { margin-top: 17px; }
+  .sidebar .sidebar-section { margin-top: 19px; }
+  .sidebar .side-link { min-height: 35px; }
+}
