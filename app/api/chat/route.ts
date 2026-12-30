@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSessionUserId } from "@/lib/session";
-import { getProviders, decryptProviderKey, parseProviderModelKey } from "@/lib/providers";
+import { getProviders, decryptProviderKey } from "@/lib/providers";
 import { deflateRawSync } from "node:zlib";
 
 export const runtime = "nodejs";
@@ -107,12 +107,14 @@ export async function POST(request: NextRequest) {
  const today=phtDate(); if(user.resetDatePht!==today)await db.user.update({where:{id:userId},data:{resetDatePht:today,requestUnitsRemaining:user.plan.dailyCredits*50}});
  const debit=await db.user.updateMany({where:{id:userId,requestUnitsRemaining:{gt:0},resetDatePht:today},data:{requestUnitsRemaining:{decrement:1}}});
  if(debit.count!==1)return NextResponse.json({error:"Daily request allowance exhausted. Your credits reset at midnight PHT."},{status:429});
- const providerModel = parseProviderModelKey(model);
- const providers = providerModel ? await getProviders() : [];
- const selectedProvider = providerModel ? providers.find(p => p.id === providerModel.providerId && p.active && p.models.includes(providerModel.modelId)) : undefined;
+ const providers = await getProviders();
+ const legacyPrefix = model.indexOf("::");
+ const bareModel = legacyPrefix > 0 ? model.slice(legacyPrefix + 2) : model;
+ const legacyProviderId = legacyPrefix > 0 ? model.slice(0, legacyPrefix) : "";
+ const selectedProvider = providers.find(p => p.active && p.models.includes(bareModel) && (!legacyProviderId || p.id === legacyProviderId));
  const base = selectedProvider ? selectedProvider.baseUrl : (process.env.AI_BASE_URL ?? "").replace(/\/$/, "");
  const key = selectedProvider ? decryptProviderKey(selectedProvider.encryptedKey) : process.env.AI_API_KEY;
- const upstreamModel = providerModel ? providerModel.modelId : model;
+ const upstreamModel = bareModel;
  if(!base||!key){await db.user.update({where:{id:userId},data:{requestUnitsRemaining:{increment:1}}});return NextResponse.json({error:"AI provider is not configured."},{status:503});}
  const [setting,selectedSkills,project]=await Promise.all([
   db.setting.findUnique({where:{key:"system_prompt"}}),
