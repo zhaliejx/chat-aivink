@@ -55,7 +55,7 @@ export default function Home() {
   const [planCredits, setPlanCredits] = useState("50");
   const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
   const [userCount, setUserCount] = useState(0);
-  const [requestCount, setRequestCount] = useState(0);
+  const [requestCount, setRequestCount] = useState(0);\n  const [modelCatalog, setModelCatalog] = useState<string[]>([]);\n  const [modelCatalogText, setModelCatalogText] = useState("");\n  const [availableModels, setAvailableModels] = useState<string[]>([]);\n  const [selectedModel, setSelectedModel] = useState("");\n  const [chatId, setChatId] = useState("");\n  const [streamStatus, setStreamStatus] = useState("");\n  const [artifacts, setArtifacts] = useState<Array<{name:string;url:string;details:string}>>([]);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -76,13 +76,13 @@ export default function Home() {
   }, []);
 
   useEffect(() => { refresh(); }, [refresh]);
-  useEffect(() => { if (me) { loadWorkspace(); loadSettings(); } }, [me, loadWorkspace, loadSettings]);
+  useEffect(() => { if (me) { loadWorkspace(); loadSettings(); fetch("/api/models",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(d=>{if(d){setAvailableModels(d.models||[]);setSelectedModel(d.defaultModel || d.models?.[0] || "");}}); } else { setAvailableModels([]); setSelectedModel(""); } }, [me, loadWorkspace, loadSettings]);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
   const loadAdmin = useCallback(async () => {
     const r = await fetch("/api/admin", { cache: "no-store" });
     const d = await r.json();
     if (!r.ok) { setNotice(d.error || "Admin access denied."); return; }
-    setPlans(d.plans); setPrompt(d.systemPrompt); setUserCount(d.users); setRequestCount(d.requests); setNotice("");
+    setPlans(d.plans); setPrompt(d.systemPrompt); setUserCount(d.users); setRequestCount(d.requests); setModelCatalog(d.models || []); setModelCatalogText((d.models || []).join("\\n")); setNotice("");
   }, []);
   useEffect(() => {
     const sync = () => { const open = location.hash === "#admin"; setAdminOpen(open); if (open) loadAdmin(); };
@@ -126,11 +126,13 @@ export default function Home() {
   const send = async () => {
     const text = input.trim();
     if (!text || busy || !me) return;
+    const activeChatId = chatId || crypto.randomUUID();
+    if (!chatId) setChatId(activeChatId);
     const next = [...messages, { role: "user" as const, content: text }];
-    setMessages([...next, { role: "assistant", content: "" }]); setInput(""); setBusy(true);
+    setMessages([...next, { role: "assistant", content: "" }]); setInput(""); setBusy(true); setStreamStatus("Connecting"); setArtifacts([]);
     try {
       const enabledSkills = skills.filter(s => s.enabled).map(s => s.id);
-      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: next, skillIds: enabledSkills, projectId: selectedProject?.id || null }) });
+      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: next, skillIds: enabledSkills, projectId: selectedProject?.id || null, chatId: activeChatId, model: selectedModel || undefined }) });
       if (!response.ok || !response.body) {
         const error = await response.json().catch(() => ({ error: "Request failed." }));
         setMessages([...next, { role: "assistant", content: error.error || "Something went wrong." }]);
@@ -139,19 +141,24 @@ export default function Home() {
         while (true) {
           const { value, done } = await reader.read(); if (done) break;
           buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split("\n"); buffer = lines.pop() || "";
-          for (const line of lines) if (line.startsWith("data: ") && line !== "data: [DONE]") {
-            try { const data = JSON.parse(line.slice(6)); answer += data.choices?.[0]?.delta?.content || ""; } catch {}
+          const lines = buffer.split("\\n"); buffer = lines.pop() || "";
+          for (const line of lines) if (line.startsWith("data: ")) {
+            try {
+              const event = JSON.parse(line.slice(6));
+              if (event.type === "text") { answer += event.content || ""; setMessages([...next, { role: "assistant", content: answer }]); setStreamStatus(""); }
+              else if (event.type === "status") setStreamStatus(event.label || "Working");
+              else if (event.type === "artifact") setArtifacts(current => [...current, event]);
+              else if (event.type === "error") setStreamStatus(event.error || "Request failed");
+            } catch {}
           }
-          setMessages([...next, { role: "assistant", content: answer }]);
         }
-        if (buffer.startsWith("data: ") && buffer !== "data: [DONE]") { try { const data = JSON.parse(buffer.slice(6)); answer += data.choices?.[0]?.delta?.content || ""; } catch {} }
-        setMessages([...next, { role: "assistant", content: answer }]);
+        if (buffer.startsWith("data: ")) { try { const event=JSON.parse(buffer.slice(6)); if(event.type==="text"){answer+=event.content||"";} else if(event.type==="error")setStreamStatus(event.error||"Request failed"); } catch {} }
+        setMessages([...next, { role: "assistant", content: answer || "The request finished without a text response." }]);
       }
     } catch { setMessages([...next, { role: "assistant", content: "Unable to reach Aivink. Please try again." }]); }
-    finally { setBusy(false); refresh(); }
+    finally { setBusy(false); setStreamStatus(""); refresh(); }
   };
-  const savePrompt = async () => {
+  const saveModelCatalog = async () => {\n    const models = modelCatalogText.split(/[\\n,]+/).map(v=>v.trim()).filter(Boolean);\n    const r = await fetch("/api/admin",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"models",models})});\n    const d=await r.json(); if(r.ok){setModelCatalog(d.models||models);await loadAdmin();setNotice("Model catalog saved.");}else setNotice(d.error||"Could not save models.");\n  };\n  const togglePlanModel = async (plan:any, model:string, enabled:boolean) => {\n    const current=Array.isArray(plan.features?.models)?plan.features.models as string[]:[];\n    const models=enabled?[...new Set([...current,model])]:current.filter((m:string)=>m!==model);\n    const r=await fetch("/api/admin",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"plan-models",id:plan.id,models})});\n    if(r.ok) await loadAdmin(); else {const d=await r.json();setNotice(d.error||"Could not update model access.");}\n  };\n  const savePrompt = async () => {
     const r = await fetch("/api/admin", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "prompt", value: prompt }) });
     setNotice(r.ok ? "System prompt saved." : "Could not save system prompt.");
   };
@@ -167,7 +174,7 @@ export default function Home() {
     <aside className={"sidebar " + (mobileNavOpen ? "mobile-open" : "")}>
       <div className="sidebar-brand-row"><a className="brand" href="/" aria-label="Aivink home"><img className="brand-logo" src="https://aivink.xyz/assets/logos/aivink-128.webp" alt="Aivink"/><span className="brand-name">Aivink</span></a><button className="sidebar-close" aria-label="Close sidebar" onClick={() => setMobileNavOpen(false)}><X size={18}/></button></div>
       <div className="brand-tagline">THE FREE ENDPOINT WE ALL SHARE</div>
-      <button className="new-chat" onClick={() => { setMessages([]); setSelectedProject(null); go("chat"); setInput(""); inputRef.current?.focus(); }}><MessageSquarePlus size={17}/> <span>New chat</span><span className="shortcut">⌘ K</span></button>
+      <button className="new-chat" onClick={() => { setMessages([]); setSelectedProject(null); setChatId(crypto.randomUUID()); setArtifacts([]); go("chat"); setInput(""); inputRef.current?.focus(); }}><MessageSquarePlus size={17}/> <span>New chat</span><span className="shortcut">⌘ K</span></button>
       <div className="sidebar-section"><span className="sidebar-label">WORKSPACE</span>
         <button className={"side-link " + (view === "chat" ? "active" : "")} onClick={() => go("chat")}><MessageSquarePlus size={16}/> Chat</button>
         <button className={"side-link " + (view === "projects" ? "active" : "")} onClick={() => go("projects")}><FolderKanban size={16}/> Projects <span className="nav-count">{projects.length || ""}</span></button>
@@ -192,10 +199,10 @@ export default function Home() {
         <div className="stats"><div><small>Registered users</small><b>{userCount.toLocaleString()}</b></div><div><small>Successful requests</small><b>{requestCount.toLocaleString()}</b></div><div><small>Daily reset</small><b>00:00 PHT</b></div></div>
         <div className="admin-grid">
           <section className="panel"><div className="panel-heading"><div><h2>Plans & allowances</h2><p>Daily credits reset at midnight Philippine Time. 1 credit = 50 requests.</p></div><Settings2 size={18}/></div>
-            {plans.map(p=><div className="plan-row" key={p.id}><div><b>{p.name}</b><small>{p.description || "No description"} · {p.active ? "Active" : "Inactive"}</small></div><strong>{p.dailyCredits} credits/day</strong><button className="secondary" onClick={()=>{setEditingPlanId(p.id);setPlanName(p.name);setPlanCredits(String(p.dailyCredits));}}>Edit</button></div>)}
+            {plans.map(p=><div className="plan-row" key={p.id}><div><b>{p.name}</b><small>{p.description || "No description"} · {p.active ? "Active" : "Inactive"}</small></div><strong>{p.dailyCredits} credits/day</strong><button className="secondary" onClick={()=>{setEditingPlanId(p.id);setPlanName(p.name);setPlanCredits(String(p.dailyCredits));}}>Edit</button></div><div className="plan-model-access"><span>Allowed models</span><div>{modelCatalog.map(model=><label key={model}><input type="checkbox" checked={Array.isArray(p.features?.models) && p.features.models.includes(model)} onChange={e=>togglePlanModel(p,model,e.target.checked)}/>{model}</label>)}</div></div>)}
             <div className="plan-create"><input value={planName} onChange={e=>setPlanName(e.target.value)} aria-label="Plan name" placeholder="Plan name"/><input value={planCredits} onChange={e=>setPlanCredits(e.target.value)} aria-label="Daily credits" type="number" min="0"/><button className="primary" onClick={savePlan}>{editingPlanId ? "Save changes" : "Add plan"}</button></div>
           </section>
-          <section className="panel"><div className="panel-heading"><div><h2>Global system prompt</h2><p>Prepended to every agent conversation.</p></div><Bot size={18}/></div><textarea value={prompt} onChange={e=>setPrompt(e.target.value)} rows={12}/><button className="primary" onClick={savePrompt}><Check size={15}/> Save changes</button></section>
+          <section className="panel"><div className="panel-heading"><div><h2>Model catalog</h2><p>One model ID per line. Plan access is configured above.</p></div><Bot size={18}/></div><textarea value={modelCatalogText} onChange={e=>setModelCatalogText(e.target.value)} rows={6} placeholder={"provider/model-id\\nprovider/another-model"}/><button className="primary" onClick={saveModelCatalog}><Check size={15}/> Save model catalog</button></section><section className="panel"><div className="panel-heading"><div><h2>Global system prompt</h2><p>Prepended to every agent conversation.</p></div><Bot size={18}/></div><textarea value={prompt} onChange={e=>setPrompt(e.target.value)} rows={12}/><button className="primary" onClick={savePrompt}><Check size={15}/> Save changes</button></section>
         </div>{notice && <p className="notice">{notice}</p>}
       </div> : view === "projects" ? <div className="page-wrap">
         <div className="page-heading"><div><span className="eyebrow">YOUR WORKSPACE</span><h1>Projects</h1><p>Keep related work, context, and conversations organized.</p></div><button className="primary" onClick={()=>setShowProjectForm(!showProjectForm)}><Plus size={16}/> New project</button></div>
@@ -222,8 +229,8 @@ export default function Home() {
         {messages.length===0 ? <div className="welcome"><div className="welcome-kicker"><span className="live-indicator"/> ONE GATEWAY. ENDLESS INTELLIGENCE.</div><h1>Make room for<br/><span>what’s possible.</span></h1><p className="welcome-copy">{selectedProject ? "Working in " + selectedProject.title + ". Keep your ideas moving." : "Your AI workspace for thinking, creating, and getting things done."}</p>
           {preferences.showSuggestions && <div className="starter-grid">{starters.map(({icon:Icon,title,prompt})=><button className="starter-card" key={title} onClick={()=>{setInput(prompt);inputRef.current?.focus();}}><span className="starter-icon"><Icon size={18}/></span><span>{title}</span><ArrowUp size={14} className="starter-arrow"/></button>)}</div>}
           {selectedProject && <button className="back-to-projects" onClick={()=>go("projects")}><ArrowLeft size={14}/> Back to projects</button>}
-        </div> : <div className="messages">{messages.map((m,i)=><article className={"message "+m.role} key={i}><div className="message-avatar">{m.role==="user"?(me?.avatar?<img src={me.avatar} alt=""/>:<CircleUserRound size={17}/>):<span className="assistant-mark">a</span>}</div><div className="message-body"><div className="message-name">{m.role==="user"?me?.username||"You":"Aivink"}</div><div className="message-content">{m.content || (busy?"Thinking…":"")}</div></div></article>)}<div ref={endRef}/></div>}
-        <div className="composer-area">{!me && <div className="signin-note">Sign in with Discord to start using your AI workspace.</div>}{selectedProject && <div className="attached-project"><FolderKanban size={13}/> Project: {selectedProject.title}<button onClick={()=>setSelectedProject(null)}><X size={13}/></button></div>}<div className="composer"><textarea ref={inputRef} value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&preferences.enterToSend){e.preventDefault();send();}}} placeholder={me?"Message Aivink…":"Sign in to start a conversation"} disabled={!me||busy} rows={1}/><div className="composer-bottom"><span className="composer-hint">AI can make mistakes. Check important details.</span><button className="send-button" onClick={send} disabled={!me||busy||!input.trim()} aria-label="Send message"><ArrowUp size={18}/></button></div></div><div className="composer-foot"><span>Powered by Aivink</span><span>{preferences.enterToSend?"Enter to send":"Ctrl + Enter to send"} <kbd>↵</kbd></span></div></div>
+        </div> : <div className="messages">{messages.map((m,i)=><article className={"message "+m.role} key={i}><div className="message-avatar">{m.role==="user"?(me?.avatar?<img src={me.avatar} alt=""/>:<CircleUserRound size={17}/>):<span className="assistant-mark">a</span>}</div><div className="message-body"><div className="message-name">{m.role==="user"?me?.username||"You":"Aivink"}</div><div className="message-content">{m.content || (busy?(streamStatus || "Generating response…"):"")}</div></div></article>)}<div ref={endRef}/></div>}
+        <div className="composer-area">{!me && <div className="signin-note">Sign in with Discord to start using your AI workspace.</div>}{selectedProject && <div className="attached-project"><FolderKanban size={13}/> Project: {selectedProject.title}<button onClick={()=>setSelectedProject(null)}><X size={13}/></button></div>}<div className="composer-tools">{availableModels.length>0 && <label className="model-picker"><span>Model</span><select value={selectedModel} onChange={e=>setSelectedModel(e.target.value)}>{availableModels.map(model=><option value={model} key={model}>{model}</option>)}</select></label>}{streamStatus && <span className="stream-status">{streamStatus}</span>}</div><div className="composer"><textarea ref={inputRef} value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&preferences.enterToSend){e.preventDefault();send();}}} placeholder={me?"Message Aivink…":"Sign in to start a conversation"} disabled={!me||busy} rows={1}/><div className="composer-bottom"><span className="composer-hint">AI can make mistakes. Check important details.</span><button className="send-button" onClick={send} disabled={!me||busy||!input.trim()} aria-label="Send message"><ArrowUp size={18}/></button></div></div>{artifacts.length>0 && <div className="artifact-list">{artifacts.map((artifact,i)=><a key={i} href={artifact.url} target="_blank" rel="noreferrer"><span>{artifact.name}</span><small>{artifact.details}</small></a>)}</div>}<div className="composer-foot"><span>Aivink</span><span>{preferences.enterToSend?"Enter to send":"Ctrl + Enter to send"} <kbd>↵</kbd></span></div></div>
       </div>}
     </section>
   </main>;
