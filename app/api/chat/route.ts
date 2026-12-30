@@ -1,62 +1,140 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSessionUserId } from "@/lib/session";
+import { deflateRawSync } from "node:zlib";
 
+export const runtime = "nodejs";
+export const maxDuration = 120;
 const phtDate = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+function crc32(buf: Buffer) { let crc = 0xffffffff; for (const byte of buf) { crc ^= byte; for (let k=0;k<8;k++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0); } return (crc ^ 0xffffffff) >>> 0; }
+function makeZip(files: Array<{name:string; data:Buffer}>) {
+  const locals:Buffer[]=[]; const centrals:Buffer[]=[]; let offset=0;
+  for (const file of files) {
+    const name=Buffer.from(file.name); const raw=file.data; const packed=deflateRawSync(raw); const crc=crc32(raw);
+    const local=Buffer.alloc(30); local.writeUInt32LE(0x04034b50,0); local.writeUInt16LE(20,4); local.writeUInt16LE(0,6); local.writeUInt16LE(8,8); local.writeUInt32LE(crc,14); local.writeUInt32LE(packed.length,18); local.writeUInt32LE(raw.length,22); local.writeUInt16LE(name.length,26);
+    locals.push(local,name,packed);
+    const central=Buffer.alloc(46); central.writeUInt32LE(0x02014b50,0); central.writeUInt16LE(20,4); central.writeUInt16LE(20,6); central.writeUInt16LE(0,8); central.writeUInt16LE(8,10); central.writeUInt32LE(crc,16); central.writeUInt32LE(packed.length,20); central.writeUInt32LE(raw.length,24); central.writeUInt16LE(name.length,28); central.writeUInt32LE(offset,42);
+    centrals.push(central,name); offset+=local.length+name.length+packed.length;
+  }
+  const centralSize=centrals.reduce((n,b)=>n+b.length,0); const end=Buffer.alloc(22); end.writeUInt32LE(0x06054b50,0); end.writeUInt16LE(files.length,8); end.writeUInt16LE(files.length,10); end.writeUInt32LE(centralSize,12); end.writeUInt32LE(offset,16);
+  return Buffer.concat([...locals,...centrals,end]);
+}
 
+const sendEvent = (controller: ReadableStreamDefaultController, value: unknown) => controller.enqueue(new TextEncoder().encode("data: " + JSON.stringify(value) + "\n\n"));
+function safePath(value: unknown) {
+  if (typeof value !== "string" || value.length > 180) throw new Error("Use a file path such as /tmp/filetemp.txt.");
+  const path=value.replace(/\\/g,"/").replace(/^\/+/, "");
+  const parts=path.split("/");
+  if (parts[0] !== "tmp" || parts.some(p => !p || p === "." || p === ".." || !/^[a-zA-Z0-9._ -]+$/.test(p))) throw new Error("Files must stay inside /tmp and cannot use traversal segments.");
+  return "/" + parts.join("/");
+}
+async function runTool(name:string,args:any,userId:string,chatId:string) {
+  if (name === "write_temp_file") {
+    const path=safePath(args.path); if (typeof args.content !== "string" || args.content.length > 1_000_000) throw new Error("File content must be text under 1 MB.");
+    await db.chatFile.upsert({ where:{userId_chatId_path:{userId,chatId,path}}, update:{content:args.content,isBinary:false,mimeType:"text/plain"}, create:{userId,chatId,path,content:args.content} });
+    return {ok:true,path,bytes:Buffer.byteLength(args.content),message:"File saved in this chat's temporary workspace."};
+  }
+  if (name === "read_temp_file") {
+    const path=safePath(args.path); const file=await db.chatFile.findUnique({where:{userId_chatId_path:{userId,chatId,path}}});
+    if (!file) throw new Error("File not found: "+path); if(file.isBinary) throw new Error("This is a binary file; use the download link instead.");
+    return {path,content:file.content};
+  }
+  if (name === "list_temp_files") {
+    const files=await db.chatFile.findMany({where:{userId,chatId},orderBy:{path:"asc"},select:{path:true,content:true,isBinary:true}});
+    return {files:files.map(f=>({path:f.path,bytes:f.isBinary?Math.floor(f.content.length*0.75):Buffer.byteLength(f.content),type:f.isBinary?"binary":"text"}))};
+  }
+  if (name === "zip_temp_files") {
+    const requested=Array.isArray(args.paths)?args.paths.slice(0,100):[];
+    const where=requested.length?{userId,chatId,path:{in:requested.map(safePath)}}:{userId,chatId};
+    const rows=await db.chatFile.findMany({where,orderBy:{path:"asc"}});
+    if(!rows.length) throw new Error("There are no matching files to zip.");
+    const files=rows.map(f=>({name:f.path.replace(/^\/tmp\//,""),data:f.isBinary?Buffer.from(f.content,"base64"):Buffer.from(f.content,"utf8")}));
+    const zip=makeZip(files); const path="/tmp/aivink-files.zip"; const content=zip.toString("base64");
+    await db.chatFile.upsert({where:{userId_chatId_path:{userId,chatId,path}},update:{content,isBinary:true,mimeType:"application/zip"},create:{userId,chatId,path,content,isBinary:true,mimeType:"application/zip"}});
+    return {ok:true,path,files:files.length,bytes:zip.length,downloadUrl:"/api/files/"+encodeURIComponent(chatId)+"/aivink-files.zip"};
+  }
+  if (name === "web_search") {
+    const query=String(args.query||"").trim().slice(0,240); if(!query) throw new Error("A search query is required.");
+    const response=await fetch("https://html.duckduckgo.com/html/?q="+encodeURIComponent(query),{headers:{"User-Agent":"Mozilla/5.0 AivinkSearch/1.0"},signal:AbortSignal.timeout(12000)});
+    if(!response.ok) throw new Error("Search provider returned "+response.status);
+    const html=await response.text();
+    const clean=(s:string)=>s.replace(/<[^>]*>/g," ").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#x27;|&#39;/g,"'").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/\s+/g," ").trim();
+    const results:string[]=[]; const regex=/<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?(?:<a[^>]*class="result__snippet"[^>]*>([\s\S]*?)<\/a>|<td[^>]*class="result__snippet"[^>]*>([\s\S]*?)<\/td>)/g;
+    let match; while((match=regex.exec(html))!==null && results.length<8) { const url=match[1].replace(/&amp;/g,"&"); results.push(clean(match[2])+"\n"+clean(match[3]||match[4]||"")+"\n"+url); }
+    return {query,results};
+  }
+  throw new Error("Unknown tool.");
+}
+const tools = [
+ {type:"function",function:{name:"write_temp_file",description:"Create or replace a text file in this chat's isolated /tmp workspace.",parameters:{type:"object",properties:{path:{type:"string",description:"Absolute virtual path, e.g. /tmp/filetemp.txt"},content:{type:"string"}},required:["path","content"]}}},
+ {type:"function",function:{name:"read_temp_file",description:"Read a text file from this chat's isolated /tmp workspace.",parameters:{type:"object",properties:{path:{type:"string"}},required:["path"]}}},
+ {type:"function",function:{name:"list_temp_files",description:"List files currently available in this chat's /tmp workspace.",parameters:{type:"object",properties:{},required:[]}}},
+ {type:"function",function:{name:"zip_temp_files",description:"Create a ZIP archive from files in this chat's /tmp workspace. Omit paths to include every file.",parameters:{type:"object",properties:{paths:{type:"array",items:{type:"string"},description:"Optional file paths to include"}},required:[]}}},
+ {type:"function",function:{name:"web_search",description:"Search the public web and return concise results with titles, snippets, and URLs.",parameters:{type:"object",properties:{query:{type:"string"}},required:["query"]}}}
+];
+async function readOpenAIStream(response:Response,onText:(s:string)=>void) {
+ const reader=response.body!.getReader(); const decoder=new TextDecoder(); let buffer=""; let text=""; const calls:Record<number,any>={};
+ while(true) {
+  const {value,done}=await reader.read(); if(done) break; buffer+=decoder.decode(value,{stream:true});
+  const lines=buffer.split("\n"); buffer=lines.pop()||"";
+  for(const line of lines) if(line.startsWith("data: ")&&line!=="data: [DONE]") {
+   let data:any; try{data=JSON.parse(line.slice(6));}catch{continue;}
+   const delta=data.choices?.[0]?.delta; if(delta?.content){text+=delta.content;onText(delta.content);}
+   for(const call of delta?.tool_calls||[]) { const i=call.index; calls[i]??={id:"",type:"function",function:{name:"",arguments:""}}; if(call.id)calls[i].id+=call.id; if(call.function?.name)calls[i].function.name+=call.function.name; if(call.function?.arguments)calls[i].function.arguments+=call.function.arguments; }
+  }
+ }
+ return {text,calls:Object.values(calls)};
+}
 export async function POST(request: NextRequest) {
-  const userId = await getSessionUserId();
-  if (!userId) return NextResponse.json({ error: "Sign in with Discord to continue." }, { status: 401 });
-  const body = await request.json().catch(() => null) as { messages?: Array<{ role: string; content: string }>; model?: string; skillIds?: string[]; projectId?: string | null } | null;
-  if (!body?.messages?.length || body.messages.length > 80) return NextResponse.json({ error: "Invalid conversation." }, { status: 400 });
-  if (body.messages.some(m => !["user", "assistant"].includes(m.role) || typeof m.content !== "string" || m.content.length > 30000)) return NextResponse.json({ error: "Invalid message format." }, { status: 400 });
-
-  const user = await db.user.findUnique({ where: { id: userId }, include: { plan: true } });
-  if (!user) return NextResponse.json({ error: "Account not found." }, { status: 401 });
-  const today = phtDate();
-  if (user.resetDatePht !== today) {
-    await db.user.update({ where: { id: userId }, data: { resetDatePht: today, requestUnitsRemaining: user.plan.dailyCredits * 50 } });
-  }
-  const debit = await db.user.updateMany({ where: { id: userId, requestUnitsRemaining: { gt: 0 }, resetDatePht: today }, data: { requestUnitsRemaining: { decrement: 1 } } });
-  if (debit.count !== 1) return NextResponse.json({ error: "Daily request allowance exhausted. Your credits reset at midnight PHT." }, { status: 429 });
-
-  const base = (process.env.AI_BASE_URL ?? "").replace(/\/$/, "");
-  const key = process.env.AI_API_KEY;
-  const model = body.model || process.env.AI_MODEL;
-  if (!base || !key || !model) {
-    await db.user.update({ where: { id: userId }, data: { requestUnitsRemaining: { increment: 1 } } });
-    return NextResponse.json({ error: "AI provider is not configured by the administrator." }, { status: 503 });
-  }
-  const [setting, selectedSkills, project] = await Promise.all([
-    db.setting.findUnique({ where: { key: "system_prompt" } }),
-    db.skill.findMany({ where: { userId, enabled: true, id: { in: Array.isArray(body.skillIds) ? body.skillIds.slice(0, 30) : [] } } }),
-    body.projectId ? db.project.findFirst({ where: { id: body.projectId, userId }, select: { title: true, description: true } }) : Promise.resolve(null)
-  ]);
-  if (body.projectId && !project) {
-    await db.user.update({ where: { id: userId }, data: { requestUnitsRemaining: { increment: 1 } } });
-    return NextResponse.json({ error: "Project not found. Your request credit was refunded." }, { status: 404 });
-  }
-  const context = [
-    project ? "Current project: " + project.title + (project.description ? "\nProject description: " + project.description : "") : "",
-    selectedSkills.length ? "User-enabled skills (follow these instructions when relevant):\n" + selectedSkills.map(s => "## " + s.name + "\n" + s.instructions).join("\n\n") : ""
-  ].filter(Boolean).join("\n\n");
-  const systemPrompt = [setting?.value || "You are Aivink, a helpful AI assistant.", context].filter(Boolean).join("\n\n");
-  let upstream: Response;
-  try {
-    upstream = await fetch(`${base}/chat/completions`, {
-      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      body: JSON.stringify({ model, stream: true, messages: [{ role: "system", content: systemPrompt }, ...body.messages] }),
-      signal: AbortSignal.timeout(120000)
-    });
-  } catch {
-    await db.user.update({ where: { id: userId }, data: { requestUnitsRemaining: { increment: 1 } } });
-    return NextResponse.json({ error: "AI provider could not be reached. Your request credit was refunded." }, { status: 502 });
-  }
-  if (!upstream.ok || !upstream.body) {
-    await db.user.update({ where: { id: userId }, data: { requestUnitsRemaining: { increment: 1 } } });
-    const detail = await upstream.text().catch(() => "");
-    return NextResponse.json({ error: `AI provider error (${upstream.status}). Your request credit was refunded.`, detail: detail.slice(0, 500) }, { status: 502 });
-  }
-  await db.usage.create({ data: { userId, model } });
-  return new Response(upstream.body, { headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no" } });
+ const userId=await getSessionUserId(); if(!userId)return NextResponse.json({error:"Sign in with Discord to continue."},{status:401});
+ const body=await request.json().catch(()=>null) as {messages?:Array<{role:string;content:string}>;model?:string;skillIds?:string[];projectId?:string|null;chatId?:string}|null;
+ if(!body?.messages?.length||body.messages.length>80||!body.chatId||!/^[a-zA-Z0-9_-]{8,80}$/.test(body.chatId))return NextResponse.json({error:"Invalid conversation."},{status:400});
+ if(body.messages.some(m=>!["user","assistant"].includes(m.role)||typeof m.content!=="string"||m.content.length>30000))return NextResponse.json({error:"Invalid message format."},{status:400});
+ const user=await db.user.findUnique({where:{id:userId},include:{plan:true}}); if(!user)return NextResponse.json({error:"Account not found."},{status:401});
+ const catalogRow=await db.setting.findUnique({where:{key:"model_catalog"}});
+ let catalog:string[]=[]; try{catalog=JSON.parse(catalogRow?.value||"[]");}catch{}
+ if(!catalog.length)catalog=[process.env.AI_MODEL||""];
+ const allowed=Array.isArray((user.plan.features as any)?.models)?(user.plan.features as any).models as string[]:[];
+ const available=catalog.filter(m=>allowed.includes(m));
+ const model=body.model&&available.includes(body.model)?body.model:(!body.model&&available.includes(process.env.AI_MODEL||"")?process.env.AI_MODEL!:available[0]);
+ if(!model)return NextResponse.json({error:"No models are enabled for your plan. Contact an administrator."},{status:403});
+ const today=phtDate(); if(user.resetDatePht!==today)await db.user.update({where:{id:userId},data:{resetDatePht:today,requestUnitsRemaining:user.plan.dailyCredits*50}});
+ const debit=await db.user.updateMany({where:{id:userId,requestUnitsRemaining:{gt:0},resetDatePht:today},data:{requestUnitsRemaining:{decrement:1}}});
+ if(debit.count!==1)return NextResponse.json({error:"Daily request allowance exhausted. Your credits reset at midnight PHT."},{status:429});
+ const base=(process.env.AI_BASE_URL??"").replace(/\/$/,""); const key=process.env.AI_API_KEY;
+ if(!base||!key){await db.user.update({where:{id:userId},data:{requestUnitsRemaining:{increment:1}}});return NextResponse.json({error:"AI provider is not configured."},{status:503});}
+ const [setting,selectedSkills,project]=await Promise.all([
+  db.setting.findUnique({where:{key:"system_prompt"}}),
+  db.skill.findMany({where:{userId,enabled:true,id:{in:Array.isArray(body.skillIds)?body.skillIds.slice(0,30):[]}}}),
+  body.projectId?db.project.findFirst({where:{id:body.projectId,userId},select:{title:true,description:true}}):Promise.resolve(null)
+ ]);
+ if(body.projectId&&!project){await db.user.update({where:{id:userId},data:{requestUnitsRemaining:{increment:1}}});return NextResponse.json({error:"Project not found. Credit refunded."},{status:404});}
+ const context=[project?"Project: "+project.title+(project.description?"\n"+project.description:""):"",selectedSkills.length?"Relevant user skills:\n"+selectedSkills.map(s=>"## "+s.name+"\n"+s.instructions).join("\n\n"):""].filter(Boolean).join("\n\n");
+ const system=[setting?.value||"You are Aivink, a concise and capable AI assistant. Avoid filler, repeated disclaimers, and generic introductions.",context,"You have tools for isolated per-chat temporary files under /tmp, ZIP creation, and public web search. Use tools when the task requires them. Never claim a file was created unless the tool confirms it. Keep user-facing progress concise."].filter(Boolean).join("\n\n");
+ const stream=new ReadableStream({async start(controller){
+  try{
+   const messages:any[]=[{role:"system",content:system},...body.messages];
+   let completed=false;
+   for(let step=0;step<7;step++){
+    const upstream=await fetch(base+"/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify({model,stream:true,tools,tool_choice:"auto",messages}),signal:AbortSignal.timeout(110000)});
+    if(!upstream.ok||!upstream.body)throw new Error("AI provider error ("+upstream.status+"): "+(await upstream.text()).slice(0,300));
+    const result=await readOpenAIStream(upstream,chunk=>sendEvent(controller,{type:"text",content:chunk}));
+    const calls=result.calls as any[];
+    if(!calls.length){completed=true;break;}
+    messages.push({role:"assistant",content:result.text||null,tool_calls:calls});
+    for(const call of calls){
+      let args:any={};try{args=JSON.parse(call.function.arguments||"{}");}catch{}
+      sendEvent(controller,{type:"status",label:({write_temp_file:"Writing "+String(args.path||"file"),read_temp_file:"Reading "+String(args.path||"file"),list_temp_files:"Listing temporary files",zip_temp_files:"Creating ZIP archive",web_search:"Searching the web"} as Record<string,string>)[call.function.name]||"Using a tool"});
+      let output:any;try{output=await runTool(call.function.name,args,userId,body.chatId);}catch(e){output={error:e instanceof Error?e.message:"Tool failed"};}
+      if(output?.downloadUrl)sendEvent(controller,{type:"artifact",name:"aivink-files.zip",url:output.downloadUrl,details:output.files+" files · "+output.bytes+" bytes"});
+      messages.push({role:"tool",tool_call_id:call.id,content:JSON.stringify(output)});
+    }
+   }
+   if(!completed)sendEvent(controller,{type:"status",label:"Finishing response"});
+   await db.usage.create({data:{userId,model}});
+   sendEvent(controller,{type:"done"});
+  }catch(error){sendEvent(controller,{type:"error",error:error instanceof Error?error.message:"Request failed"});}
+  finally{controller.close();}
+ }});
+ return new Response(stream,{headers:{"Content-Type":"text/event-stream; charset=utf-8","Cache-Control":"no-cache, no-transform","X-Accel-Buffering":"no"}});
 }
