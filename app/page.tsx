@@ -58,6 +58,11 @@ export default function Home() {
   const [requestCount, setRequestCount] = useState(0);
   const [modelCatalog, setModelCatalog] = useState<string[]>([]);
   const [modelCatalogText, setModelCatalogText] = useState("");
+  const [providers, setProviders] = useState<Array<{id:string;name:string;baseUrl:string;models:string[];active:boolean}>>([]);
+  const [providerName, setProviderName] = useState("");
+  const [providerBaseUrl, setProviderBaseUrl] = useState("https://api.openai.com/v1");
+  const [providerApiKey, setProviderApiKey] = useState("");
+  const [providerBusy, setProviderBusy] = useState(false);
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const [selectedModel, setSelectedModel] = useState("");
   const [chatId, setChatId] = useState("");
@@ -89,7 +94,7 @@ export default function Home() {
     const r = await fetch("/api/admin", { cache: "no-store" });
     const d = await r.json();
     if (!r.ok) { setNotice(d.error || "Admin access denied."); return; }
-    setPlans(d.plans); setPrompt(d.systemPrompt); setUserCount(d.users); setRequestCount(d.requests); setModelCatalog(d.models || []); setModelCatalogText((d.models || []).join("\n")); setNotice("");
+    setPlans(d.plans); setPrompt(d.systemPrompt); setUserCount(d.users); setRequestCount(d.requests); setModelCatalog(d.models || []); setModelCatalogText((d.models || []).join("\n")); setProviders(d.providers || []); setNotice("");
   }, []);
   useEffect(() => {
     const sync = () => { const open = location.hash === "#admin"; setAdminOpen(open); if (open) loadAdmin(); };
@@ -165,6 +170,30 @@ export default function Home() {
     } catch { setMessages([...next, { role: "assistant", content: "Unable to reach Aivink. Please try again." }]); }
     finally { setBusy(false); setStreamStatus(""); refresh(); }
   };
+  const addProvider = async () => {
+    if (!providerName.trim() || !providerBaseUrl.trim() || !providerApiKey.trim()) { setNotice("Enter a provider name, API URL, and API key."); return; }
+    setProviderBusy(true); setNotice("");
+    try {
+      const saved = await fetch("/api/admin", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "provider-save", name: providerName, baseUrl: providerBaseUrl, apiKey: providerApiKey }) });
+      const data = await saved.json();
+      if (!saved.ok) { setNotice(data.error || "Could not save provider."); return; }
+      const refreshed = await fetch("/api/admin", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "provider-refresh", id: data.provider.id }) });
+      const result = await refreshed.json();
+      if (!refreshed.ok) { setNotice(result.error || "Provider saved, but model discovery failed."); await loadAdmin(); return; }
+      setProviderName(""); setProviderApiKey(""); await loadAdmin(); setNotice("Provider connected. " + result.models.length + " models discovered.");
+    } catch { setNotice("Could not reach the provider manager."); }
+    finally { setProviderBusy(false); }
+  };
+  const refreshProvider = async (id: string) => {
+    setProviderBusy(true);
+    try { const r = await fetch("/api/admin", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "provider-refresh", id }) }); const d = await r.json(); if (!r.ok) setNotice(d.error || "Model refresh failed."); else { await loadAdmin(); setNotice("Model list refreshed: " + d.models.length + " models."); } }
+    catch { setNotice("Could not refresh provider models."); } finally { setProviderBusy(false); }
+  };
+  const deleteProvider = async (id: string) => {
+    if (!confirm("Remove this provider and its discovered models?")) return;
+    const r = await fetch("/api/admin", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "provider-delete", id }) });
+    if (r.ok) { await loadAdmin(); setNotice("Provider removed."); } else setNotice("Could not remove provider.");
+  };
   const saveModelCatalog = async () => {
     const models = modelCatalogText.split(/[\n,]+/).map(v => v.trim()).filter(Boolean);
     const r = await fetch("/api/admin", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "models", models }) });
@@ -222,6 +251,10 @@ export default function Home() {
           <section className="panel"><div className="panel-heading"><div><h2>Plans & allowances</h2><p>Daily credits reset at midnight Philippine Time. 1 credit = 50 requests.</p></div><Settings2 size={18}/></div>
             {plans.map(p=><div className="plan-entry" key={p.id}><div className="plan-row"><div><b>{p.name}</b><small>{p.description || "No description"} · {p.active ? "Active" : "Inactive"}</small></div><strong>{p.dailyCredits} credits/day</strong><button className="secondary" onClick={()=>{setEditingPlanId(p.id);setPlanName(p.name);setPlanCredits(String(p.dailyCredits));}}>Edit</button></div><div className="plan-model-access"><span>Allowed models</span><div>{modelCatalog.map(model=><label key={model}><input type="checkbox" checked={Array.isArray(p.features?.models) && p.features.models.includes(model)} onChange={e=>togglePlanModel(p,model,e.target.checked)}/>{model}</label>)}</div></div></div>)}
             <div className="plan-create"><input value={planName} onChange={e=>setPlanName(e.target.value)} aria-label="Plan name" placeholder="Plan name"/><input value={planCredits} onChange={e=>setPlanCredits(e.target.value)} aria-label="Daily credits" type="number" min="0"/><button className="primary" onClick={savePlan}>{editingPlanId ? "Save changes" : "Add plan"}</button></div>
+          </section>
+          <section className="panel"><div className="panel-heading"><div><h2>AI providers</h2><p>Connect an OpenAI-compatible API. Aivink discovers model IDs automatically; API keys are encrypted at rest.</p></div><Bot size={18}/></div>
+            <div className="provider-create"><input value={providerName} onChange={e=>setProviderName(e.target.value)} placeholder="Provider name (e.g. OpenRouter)" aria-label="Provider name"/><input value={providerBaseUrl} onChange={e=>setProviderBaseUrl(e.target.value)} placeholder="https://api.example.com/v1" aria-label="Provider API base URL"/><input value={providerApiKey} onChange={e=>setProviderApiKey(e.target.value)} placeholder="API key" aria-label="Provider API key" type="password" autoComplete="new-password"/><button className="primary" onClick={addProvider} disabled={providerBusy}>{providerBusy?"Connecting…":"Connect & fetch models"}</button></div>
+            {providers.length===0 ? <p className="provider-empty">No providers connected yet.</p> : providers.map(provider=><div className="provider-entry" key={provider.id}><div><b>{provider.name}</b><small>{provider.baseUrl}</small><span>{provider.models.length} discovered models · Credential stored securely</span></div><div className="provider-actions"><button className="secondary" disabled={providerBusy} onClick={()=>refreshProvider(provider.id)}>Refresh models</button><button className="secondary" onClick={()=>deleteProvider(provider.id)}>Remove</button></div></div>)}
           </section>
           <section className="panel"><div className="panel-heading"><div><h2>Model catalog</h2><p>One model ID per line. Plan access is configured above.</p></div><Bot size={18}/></div><textarea value={modelCatalogText} onChange={e=>setModelCatalogText(e.target.value)} rows={6} placeholder={"provider/model-id\nprovider/another-model"}/><button className="primary" onClick={saveModelCatalog}><Check size={15}/> Save model catalog</button></section><section className="panel"><div className="panel-heading"><div><h2>Global system prompt</h2><p>Prepended to every agent conversation.</p></div><Bot size={18}/></div><textarea value={prompt} onChange={e=>setPrompt(e.target.value)} rows={12}/><button className="primary" onClick={savePrompt}><Check size={15}/> Save changes</button></section>
         </div>{notice && <p className="notice">{notice}</p>}
