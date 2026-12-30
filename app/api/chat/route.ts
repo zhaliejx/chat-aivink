@@ -7,7 +7,7 @@ const phtDate = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila"
 export async function POST(request: NextRequest) {
   const userId = await getSessionUserId();
   if (!userId) return NextResponse.json({ error: "Sign in with Discord to continue." }, { status: 401 });
-  const body = await request.json().catch(() => null) as { messages?: Array<{ role: string; content: string }>; model?: string } | null;
+  const body = await request.json().catch(() => null) as { messages?: Array<{ role: string; content: string }>; model?: string; skillIds?: string[]; projectId?: string | null } | null;
   if (!body?.messages?.length || body.messages.length > 80) return NextResponse.json({ error: "Invalid conversation." }, { status: 400 });
   if (body.messages.some(m => !["user", "assistant"].includes(m.role) || typeof m.content !== "string" || m.content.length > 30000)) return NextResponse.json({ error: "Invalid message format." }, { status: 400 });
 
@@ -27,12 +27,25 @@ export async function POST(request: NextRequest) {
     await db.user.update({ where: { id: userId }, data: { requestUnitsRemaining: { increment: 1 } } });
     return NextResponse.json({ error: "AI provider is not configured by the administrator." }, { status: 503 });
   }
-  const setting = await db.setting.findUnique({ where: { key: "system_prompt" } });
+  const [setting, selectedSkills, project] = await Promise.all([
+    db.setting.findUnique({ where: { key: "system_prompt" } }),
+    db.skill.findMany({ where: { userId, enabled: true, id: { in: Array.isArray(body.skillIds) ? body.skillIds.slice(0, 30) : [] } } }),
+    body.projectId ? db.project.findFirst({ where: { id: body.projectId, userId }, select: { title: true, description: true } }) : Promise.resolve(null)
+  ]);
+  if (body.projectId && !project) {
+    await db.user.update({ where: { id: userId }, data: { requestUnitsRemaining: { increment: 1 } } });
+    return NextResponse.json({ error: "Project not found. Your request credit was refunded." }, { status: 404 });
+  }
+  const context = [
+    project ? "Current project: " + project.title + (project.description ? "\nProject description: " + project.description : "") : "",
+    selectedSkills.length ? "User-enabled skills (follow these instructions when relevant):\n" + selectedSkills.map(s => "## " + s.name + "\n" + s.instructions).join("\n\n") : ""
+  ].filter(Boolean).join("\n\n");
+  const systemPrompt = [setting?.value || "You are Aivink, a helpful AI assistant.", context].filter(Boolean).join("\n\n");
   let upstream: Response;
   try {
     upstream = await fetch(`${base}/chat/completions`, {
       method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      body: JSON.stringify({ model, stream: true, messages: [{ role: "system", content: setting?.value || "You are Aivink, a helpful AI assistant." }, ...body.messages] }),
+      body: JSON.stringify({ model, stream: true, messages: [{ role: "system", content: systemPrompt }, ...body.messages] }),
       signal: AbortSignal.timeout(120000)
     });
   } catch {
