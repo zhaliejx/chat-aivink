@@ -1,0 +1,49 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                    String   @id @default(cuid())
+  discordId             String   @unique
+  username              String
+  avatar                String?
+  planId                String
+  plan                  Plan     @relation(fields: [planId], references: [id])
+  requestUnitsRemaining Int      @default(500)
+  resetDatePht          String   @default("")
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  usage                 Usage[]
+}
+
+model Plan {
+  id             String   @id @default(cuid())
+  name           String   @unique
+  dailyCredits   Int      @default(10)
+  description    String   @default("")
+  active         Boolean  @default(true)
+  features       Json?
+  users          User[]
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model Setting {
+  key       String   @id
+  value     String   @db.Text
+  updatedAt DateTime @updatedAt
+}
+
+model Usage {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  model     String
+  createdAt DateTime @default(now())
+  @@index([userId, createdAt])
+}
