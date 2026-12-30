@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSessionUserId, isAdmin } from "@/lib/session";
-import { getProviders, saveProviders, encryptProviderKey, decryptProviderKey, providerModelKey } from "@/lib/providers";
+import { getProviders, saveProviders, encryptProviderKey, decryptProviderKey } from "@/lib/providers";
 import { randomUUID } from "node:crypto";
 
 async function guard() {
@@ -24,13 +24,19 @@ export async function GET() {
   ]);
   const models = parseModels(catalog?.value || null);
   const defaultModel = process.env.AI_MODEL;
+  const normalizeModel = (model: string) => {
+    const split = model.indexOf("::");
+    if (split < 0) return model;
+    const providerId = model.slice(0, split);
+    return providers.some(p => p.id === providerId) ? model.slice(split + 2) : model;
+  };
   const normalizedPlans = plans.map(plan => {
     const configured = (plan.features as any)?.models;
-    return { ...plan, features: Array.isArray(configured) ? plan.features : { models: defaultModel ? [defaultModel] : [] } };
+    return { ...plan, features: { ...(plan.features as any), models: Array.isArray(configured) ? [...new Set(configured.map(normalizeModel))] : (defaultModel ? [defaultModel] : []) } };
   });
-  const providerModels = providers.flatMap(p => p.active ? p.models.map(m => providerModelKey(p.id, m)) : []);
+  const providerModels = providers.flatMap(p => p.active ? p.models : []);
   const safeProviders = providers.map(({ id, name, baseUrl, models, active }) => ({ id, name, baseUrl, models, active, hasKey: true }));
-  return NextResponse.json({ plans: normalizedPlans, models: [...new Set([...providerModels, ...models])].filter(Boolean), providers: safeProviders, systemPrompt: prompt?.value ?? "You are Aivink, a helpful AI assistant.", users, requests });
+  return NextResponse.json({ plans: normalizedPlans, models: [...new Set([...providerModels, ...models.map(normalizeModel)])].filter(Boolean), providers: safeProviders, systemPrompt: prompt?.value ?? "You are Aivink, a helpful AI assistant.", users, requests });
 }
 export async function PATCH(request: NextRequest) {
   if (!await guard()) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -57,10 +63,10 @@ export async function PATCH(request: NextRequest) {
       const models = [...new Set((data.data || []).map(m => m.id).filter((m): m is string => typeof m === "string" && m.length > 0 && m.length <= 160))].slice(0, 300);
       if (!models.length) return NextResponse.json({ error: "The provider returned no compatible model IDs." }, { status: 422 });
       await saveProviders(providers.map(p => p.id === provider.id ? { ...p, models, active: true } : p));
-      const keys = models.map(m => providerModelKey(provider.id, m)); const row = await db.setting.findUnique({ where: { key: "model_catalog" } });
+      const row = await db.setting.findUnique({ where: { key: "model_catalog" } });
       let old: string[] = []; try { old = JSON.parse(row?.value || "[]"); } catch {}
-      const legacy = old.filter(m => !m.startsWith(provider.id + "::"));
-      await db.setting.upsert({ where: { key: "model_catalog" }, update: { value: JSON.stringify([...legacy, ...keys]) }, create: { key: "model_catalog", value: JSON.stringify([...legacy, ...keys]) } });
+      const legacy = old.map(m => m.startsWith(provider.id + "::") ? m.slice(provider.id.length + 2) : m);
+      await db.setting.upsert({ where: { key: "model_catalog" }, update: { value: JSON.stringify([...new Set([...legacy, ...models])]) }, create: { key: "model_catalog", value: JSON.stringify([...new Set([...legacy, ...models])]) } });
       return NextResponse.json({ ok: true, models });
     } catch { return NextResponse.json({ error: "Could not reach the provider. Verify its URL and network access." }, { status: 502 }); }
   }
@@ -68,7 +74,9 @@ export async function PATCH(request: NextRequest) {
     const providers = await getProviders(); const next = providers.filter(p => p.id !== body.id);
     if (next.length === providers.length) return NextResponse.json({ error: "Provider not found." }, { status: 404 });
     await saveProviders(next); const row = await db.setting.findUnique({ where: { key: "model_catalog" } }); let models: string[] = []; try { models = JSON.parse(row?.value || "[]"); } catch {}
-    const filtered = models.filter(m => !m.startsWith(body.id + "::"));
+    const removedProvider = providers.find(p => p.id === body.id);
+    const stillProvided = new Set(next.filter(p => p.active).flatMap(p => p.models));
+    const filtered = models.filter(m => !m.startsWith(body.id + "::") && !(removedProvider?.models.includes(m) && !stillProvided.has(m)));
     await db.setting.upsert({ where: { key: "model_catalog" }, update: { value: JSON.stringify(filtered) }, create: { key: "model_catalog", value: JSON.stringify(filtered) } });
     return NextResponse.json({ ok: true });
   }
