@@ -364,3 +364,22 @@ body{background:radial-gradient(ellipse at 70% 0%,rgba(53,230,184,.075),transpar
 .theme-light .composer{background:#fff!important;border-color:#cdd9e8!important}
 .theme-light .starter-card{background:#fff!important;border-color:#dce9e2!important;color:#203b30!important}
 .theme-light .message-content{color:#263a31!important}
+
+
+/* Compact controls for model access and tool activity */
+.composer-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 2px 9px;min-height:28px}
+.model-picker{display:flex;align-items:center;gap:8px;color:#8fa79c;font-size:11px}
+.model-picker select{max-width:min(58vw,290px);border:1px solid #294239;border-radius:8px;background:#0b1511;color:#dff5e9;padding:6px 9px;font:inherit;font-size:11px;outline:none}
+.stream-status{color:#7dcab0;font-size:11px;letter-spacing:.01em}
+.artifact-list{display:flex;flex-wrap:wrap;gap:8px;margin:0 2px 10px}
+.artifact-list a{display:flex;align-items:center;gap:9px;border:1px solid #285b49;border-radius:9px;background:#0e211a;color:#a8f5dd;padding:8px 11px;text-decoration:none;font-size:12px}
+.artifact-list a:before{content:"ZIP";font-size:9px;font-weight:800;letter-spacing:.06em;color:#35e6b8}
+.artifact-list small{color:#85a99a;font-size:10px}
+.plan-model-access{display:flex;flex-direction:column;gap:8px;padding:0 0 15px;margin:0 0 12px;border-bottom:1px solid #1b2926}
+.plan-model-access>span{color:#91a79e;font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.plan-model-access>div{display:flex;flex-wrap:wrap;gap:7px}
+.plan-model-access label{display:inline-flex;align-items:center;gap:6px;border:1px solid #294239;border-radius:7px;background:#0b1511;color:#cfe8dc;padding:6px 8px;font-size:11px}
+.plan-model-access input{accent-color:#35e6b8}
+.theme-light .model-picker select,.theme-light .plan-model-access label{background:#fff;border-color:#dce9e2;color:#29483d}
+.theme-light .artifact-list a{background:#eaf8f1;border-color:#c8ecde;color:#176b50}
+@media(max-width:600px){.composer-tools{align-items:flex-start;flex-direction:column;gap:6px}.model-picker select{max-width:80vw}.plan-model-access label{font-size:10px}}
