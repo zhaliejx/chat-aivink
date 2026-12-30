@@ -158,7 +158,21 @@ export default function Home() {
     } catch { setMessages([...next, { role: "assistant", content: "Unable to reach Aivink. Please try again." }]); }
     finally { setBusy(false); setStreamStatus(""); refresh(); }
   };
-  const saveModelCatalog = async () => {\n    const models = modelCatalogText.split(/[\\n,]+/).map(v=>v.trim()).filter(Boolean);\n    const r = await fetch("/api/admin",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"models",models})});\n    const d=await r.json(); if(r.ok){setModelCatalog(d.models||models);await loadAdmin();setNotice("Model catalog saved.");}else setNotice(d.error||"Could not save models.");\n  };\n  const togglePlanModel = async (plan:any, model:string, enabled:boolean) => {\n    const current=Array.isArray(plan.features?.models)?plan.features.models as string[]:[];\n    const models=enabled?[...new Set([...current,model])]:current.filter((m:string)=>m!==model);\n    const r=await fetch("/api/admin",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"plan-models",id:plan.id,models})});\n    if(r.ok) await loadAdmin(); else {const d=await r.json();setNotice(d.error||"Could not update model access.");}\n  };\n  const savePrompt = async () => {
+  const saveModelCatalog = async () => {
+    const models = modelCatalogText.split(/[\\n,]+/).map(v => v.trim()).filter(Boolean);
+    const r = await fetch("/api/admin", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "models", models }) });
+    const d = await r.json();
+    if (r.ok) { setModelCatalog(d.models || models); await loadAdmin(); setNotice("Model catalog saved."); }
+    else setNotice(d.error || "Could not save models.");
+  };
+  const togglePlanModel = async (plan: any, model: string, enabled: boolean) => {
+    const current = Array.isArray(plan.features?.models) ? plan.features.models as string[] : [];
+    const models = enabled ? [...new Set([...current, model])] : current.filter((m: string) => m !== model);
+    const r = await fetch("/api/admin", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "plan-models", id: plan.id, models }) });
+    if (r.ok) await loadAdmin();
+    else { const d = await r.json(); setNotice(d.error || "Could not update model access."); }
+  };
+  const savePrompt = async () => {
     const r = await fetch("/api/admin", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "prompt", value: prompt }) });
     setNotice(r.ok ? "System prompt saved." : "Could not save system prompt.");
   };
