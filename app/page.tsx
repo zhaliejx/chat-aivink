@@ -114,6 +114,8 @@ export default function Home() {
   const [planSandboxConcurrency, setPlanSandboxConcurrency] = useState("0");
   const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
   const [userCount, setUserCount] = useState(0);
+  const [adminUsers, setAdminUsers] = useState<any[]>([]);
+  const [userPlanSearch, setUserPlanSearch] = useState("");
   const [requestCount, setRequestCount] = useState(0);
   const [modelCatalog, setModelCatalog] = useState<string[]>([]);
   const [modelCatalogText, setModelCatalogText] = useState("");
@@ -162,7 +164,7 @@ export default function Home() {
     const r = await fetch("/api/admin", { cache: "no-store" });
     const d = await r.json();
     if (!r.ok) { setNotice(d.error || "Admin access denied."); return; }
-    setPlans(d.plans); setPrompt(d.systemPrompt); setUserCount(d.users); setRequestCount(d.requests); setModelCatalog(d.models || []); setModelCatalogText((d.models || []).join("\n")); setProviders(d.providers || []); setNotice("");
+    setPlans(d.plans); setAdminUsers(d.userRows || []); setPrompt(d.systemPrompt); setUserCount(d.users); setRequestCount(d.requests); setModelCatalog(d.models || []); setModelCatalogText((d.models || []).join("\n")); setProviders(d.providers || []); setNotice("");
   }, []);
   useEffect(() => {
     const sync = () => { const open = location.hash === "#admin"; setAdminOpen(open); if (open) loadAdmin(); };
@@ -309,6 +311,14 @@ export default function Home() {
     if (r.ok) await loadAdmin();
     else { const d = await r.json(); setNotice(d.error || "Could not update model access."); }
   };
+  const assignUserPlan = async (userId: string, planId: string) => {
+    const r = await fetch("/api/admin", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "assign-plan", userId, planId }) });
+    const d = await r.json();
+    if (!r.ok) { setNotice(d.error || "Could not change the user plan."); return; }
+    await loadAdmin();
+    setNotice("User plan updated. Their daily allowance has been reset to the new plan limit.");
+  };
+
   const savePrompt = async () => {
     const r = await fetch("/api/admin", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "prompt", value: prompt }) });
     setNotice(r.ok ? "System prompt saved." : "Could not save system prompt.");
@@ -355,6 +365,7 @@ export default function Home() {
       {adminOpen ? <div className="admin-wrap">
         <div className="admin-head"><div><span className="eyebrow">AIVINK / ADMIN</span><h1>Control center</h1><p>Manage access, usage allowances, and agent behavior.</p></div><button className="secondary" onClick={()=>{setAdminOpen(false);location.hash="";}}><X size={15}/> Close</button></div>
         <div className="stats"><div><small>Registered users</small><b>{userCount.toLocaleString()}</b></div><div><small>Successful requests</small><b>{requestCount.toLocaleString()}</b></div><div><small>Daily reset</small><b>00:00 PHT</b></div></div>
+        <section className="panel user-plan-panel"><div className="panel-heading"><div><h2>User plan management</h2><p>Assign an individual plan to any registered account. Changing a plan resets that user’s current allowance to the new daily limit.</p></div><CircleUserRound size={18}/></div><div className="search-field"><Search size={15}/><input value={userPlanSearch} onChange={e=>setUserPlanSearch(e.target.value)} placeholder="Search by username or Discord ID" aria-label="Search users"/></div><div className="user-plan-list">{adminUsers.filter(u=>(u.username+" "+u.discordId).toLowerCase().includes(userPlanSearch.toLowerCase())).map(u=><div className="user-plan-row" key={u.id}><div className="user-plan-identity"><span className="avatar">{u.avatar?<img src={u.avatar} alt=""/>:<CircleUserRound size={17}/>}</span><span><b>{u.username}</b><small>Discord ID: {u.discordId}</small></span></div><div className="user-plan-current"><b>{u.plan?.name || "Unknown plan"}</b><small>{(u.requestUnitsRemaining/50).toFixed(2)} credits remaining</small></div><label className="user-plan-select"><span>Change plan</span><select value={u.planId} onChange={e=>assignUserPlan(u.id,e.target.value)} aria-label={"Plan for "+u.username}>{plans.map(p=><option key={p.id} value={p.id} disabled={!p.active}>{p.name}{p.active?"":" (inactive)"}</option>)}</select></label></div>)}{adminUsers.length===0?<p className="provider-empty">No registered users found.</p>:adminUsers.filter(u=>(u.username+" "+u.discordId).toLowerCase().includes(userPlanSearch.toLowerCase())).length===0?<p className="provider-empty">No users match that search.</p>:null}</div></section>
         <div className="admin-grid">
           <section className="panel"><div className="panel-heading"><div><h2>Plans & allowances</h2><p>Daily credits reset at midnight Philippine Time. 1 credit = 50 requests.</p></div><Settings2 size={18}/></div>
             {plans.map(p=><div className="plan-entry" key={p.id}><div className="plan-row"><div><b>{p.name}</b><small>{p.description || "No description"} · {p.active ? "Active" : "Inactive"}</small></div><strong>{p.dailyCredits} credits/day · {p.features?.sandboxConcurrency ?? 0} concurrent sandboxes</strong><button className="secondary" onClick={()=>{setEditingPlanId(p.id);setPlanName(p.name);setPlanCredits(String(p.dailyCredits));setPlanSandboxConcurrency(String(p.features?.sandboxConcurrency ?? 0));}}>Edit</button></div><div className="plan-model-access"><span>Allowed models</span><div>{modelCatalog.map(model=><label key={model}><input type="checkbox" checked={Array.isArray(p.features?.models) && p.features.models.includes(model)} onChange={e=>togglePlanModel(p,model,e.target.checked)}/>{modelLabel(model)}</label>)}</div></div></div>)}
