@@ -22,6 +22,7 @@ export async function GET() {
     db.user.count(), db.usage.count(),
     db.setting.findUnique({ where: { key: "model_catalog" } }), getProviders()
   ]);
+  const userRows = await db.user.findMany({ orderBy: { createdAt: "desc" }, select: { id: true, username: true, discordId: true, avatar: true, planId: true, requestUnitsRemaining: true, createdAt: true, plan: { select: { id: true, name: true, dailyCredits: true } } } });
   const models = parseModels(catalog?.value || null);
   const defaultModel = process.env.AI_MODEL;
   const normalizeModel = (model: string) => {
@@ -36,7 +37,7 @@ export async function GET() {
   });
   const providerModels = providers.flatMap(p => p.active ? p.models : []);
   const safeProviders = providers.map(({ id, name, baseUrl, models, active }) => ({ id, name, baseUrl, models, active, hasKey: true }));
-  return NextResponse.json({ plans: normalizedPlans, models: [...new Set([...providerModels, ...models.map(normalizeModel)])].filter(Boolean), providers: safeProviders, systemPrompt: prompt?.value ?? "You are Aivink, a helpful AI assistant.", users, requests });
+  return NextResponse.json({ plans: normalizedPlans, userRows, models: [...new Set([...providerModels, ...models.map(normalizeModel)])].filter(Boolean), providers: safeProviders, systemPrompt: prompt?.value ?? "You are Aivink, a helpful AI assistant.", users, requests });
 }
 export async function PATCH(request: NextRequest) {
   if (!await guard()) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -114,8 +115,10 @@ export async function PATCH(request: NextRequest) {
   if (body.action === "assign-plan" && typeof body.userId === "string" && typeof body.planId === "string") {
     const plan = await db.plan.findUnique({ where: { id: body.planId } });
     if (!plan) return NextResponse.json({ error: "Plan not found." }, { status: 404 });
-    await db.user.update({ where: { id: body.userId }, data: { planId: plan.id, requestUnitsRemaining: plan.dailyCredits * 50 } });
-    return NextResponse.json({ ok: true });
+    const target = await db.user.findUnique({ where: { id: body.userId }, select: { id: true } });
+    if (!target) return NextResponse.json({ error: "User not found." }, { status: 404 });
+    const updated = await db.user.update({ where: { id: target.id }, data: { planId: plan.id, requestUnitsRemaining: plan.dailyCredits * 50 }, select: { id: true, planId: true, requestUnitsRemaining: true, plan: { select: { name: true, dailyCredits: true } } } });
+    return NextResponse.json({ ok: true, user: updated });
   }
   return NextResponse.json({ error: "Unsupported admin action." }, { status: 400 });
 }
