@@ -109,7 +109,7 @@ export async function PATCH(request: NextRequest) {
     if (!Number.isInteger(sandboxConcurrency) || sandboxConcurrency < 0 || sandboxConcurrency > 20) return NextResponse.json({ error: "Sandbox concurrency must be between 0 and 20." }, { status: 400 });
     const existing = body.id ? await db.plan.findUnique({ where: { id: String(body.id) } }) : null;
     if (body.id && !existing) return NextResponse.json({ error: "Plan not found." }, { status: 404 });
-    const features = { ...((existing?.features as Record<string, unknown> | null) || {}), sandboxConcurrency };
+    const features = { ...((existing?.features as Record<string, unknown> | null) || {}), sandboxConcurrency, ...(Array.isArray(body.models) ? { models: [...new Set(body.models.filter((model): model is string => typeof model === "string").slice(0, 200))] } : {}) };
     const plan = existing
       ? await db.plan.update({ where: { id: existing.id }, data: { name, dailyCredits, description: typeof body.description === "string" ? body.description.slice(0, 300) : existing.description, active: body.active !== false, features } })
       : await db.plan.create({ data: { name, dailyCredits, description: typeof body.description === "string" ? body.description.slice(0, 300) : "", active: body.active !== false, features: { models: [], sandboxConcurrency } } });
