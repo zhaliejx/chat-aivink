@@ -659,3 +659,15 @@ h1.md-heading{font-size:1.55em}h2.md-heading{font-size:1.35em}h3.md-heading{font
 .message-content a:hover,.markdown-content a:hover{color:#c1ddff;text-decoration-color:currentColor}
 .message-content{overflow-wrap:anywhere}
 @media(prefers-reduced-motion:no-preference){.message{animation:message-enter .22s ease-out both}@keyframes message-enter{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}}
+
+/* Conversation history navigation */
+.history-section{min-height:0;max-height:38vh;display:flex;flex-direction:column;margin-top:24px;overflow:hidden}
+.history-list{min-height:0;overflow:auto;display:flex;flex-direction:column;gap:3px;padding:0 2px}
+.history-item{display:flex;align-items:center;gap:3px;min-width:0;border:1px solid transparent;border-radius:7px}
+.history-item.active,.history-item:hover{background:#101d2b;border-color:#1e344b}
+.history-open{min-width:0;flex:1;overflow:hidden;padding:8px 9px;border:0;background:transparent;color:#9aabc0;text-align:left;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
+.history-item.active .history-open{color:#dcecff}
+.history-delete{width:27px;height:27px;flex:none;display:grid;place-items:center;border:0;background:transparent;color:#61758e;opacity:0}
+.history-item:hover .history-delete,.history-delete:focus-visible{opacity:1}
+.history-delete:hover{color:#e59b9b}
+@media(max-width:600px){.history-section{display:none}}
