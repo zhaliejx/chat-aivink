@@ -22,7 +22,8 @@ export async function GET() {
     db.user.count(), db.usage.count(),
     db.setting.findUnique({ where: { key: "model_catalog" } }), getProviders()
   ]);
-  const userRows = await db.user.findMany({ orderBy: { createdAt: "desc" }, select: { id: true, username: true, discordId: true, avatar: true, planId: true, requestUnitsRemaining: true, createdAt: true, plan: { select: { id: true, name: true, dailyCredits: true } } } });
+  const userSearch = (new URL(request.url).searchParams.get("userSearch") || "").trim().slice(0, 100);
+  const userRows = userSearch ? await db.user.findMany({ where: { OR: [{ username: { contains: userSearch, mode: "insensitive" } }, { discordId: { contains: userSearch } }, { id: { contains: userSearch } }] }, orderBy: { createdAt: "desc" }, take: 25, select: { id: true, username: true, discordId: true, avatar: true, planId: true, requestUnitsRemaining: true, createdAt: true, plan: { select: { id: true, name: true, dailyCredits: true } } } }) : [];
   const models = parseModels(catalog?.value || null);
   const defaultModel = process.env.AI_MODEL;
   const normalizeModel = (model: string) => {
@@ -99,17 +100,19 @@ export async function PATCH(request: NextRequest) {
     await db.plan.update({ where: { id: plan.id }, data: { features: { ...currentFeatures, models } } });
     return NextResponse.json({ ok: true });
   }
-  if (body.action === "save-plan" && typeof body.name === "string" && Number.isInteger(body.dailyCredits) && (body.dailyCredits as number) >= 0 && (body.dailyCredits as number) <= 100000) {
+  if (body.action === "save-plan" && typeof body.name === "string") {
     const name = body.name.trim().slice(0, 40);
-    const sandboxConcurrency = body.sandboxConcurrency === undefined ? 0 : Number(body.sandboxConcurrency);
+    const dailyCredits = Number(body.dailyCredits);
+    const sandboxConcurrency = Number(body.sandboxConcurrency ?? 0);
+    if (!Number.isInteger(dailyCredits) || dailyCredits < 0 || dailyCredits > 100000) return NextResponse.json({ error: "Daily credits must be a whole number between 0 and 100000." }, { status: 400 });
     if (!name) return NextResponse.json({ error: "Plan name is required." }, { status: 400 });
     if (!Number.isInteger(sandboxConcurrency) || sandboxConcurrency < 0 || sandboxConcurrency > 20) return NextResponse.json({ error: "Sandbox concurrency must be between 0 and 20." }, { status: 400 });
     const existing = body.id ? await db.plan.findUnique({ where: { id: String(body.id) } }) : null;
     if (body.id && !existing) return NextResponse.json({ error: "Plan not found." }, { status: 404 });
     const features = { ...((existing?.features as Record<string, unknown> | null) || {}), sandboxConcurrency };
     const plan = existing
-      ? await db.plan.update({ where: { id: existing.id }, data: { name, dailyCredits: body.dailyCredits as number, description: typeof body.description === "string" ? body.description.slice(0, 300) : existing.description, active: body.active !== false, features } })
-      : await db.plan.create({ data: { name, dailyCredits: body.dailyCredits as number, description: typeof body.description === "string" ? body.description.slice(0, 300) : "", active: body.active !== false, features: { models: [], sandboxConcurrency } } });
+      ? await db.plan.update({ where: { id: existing.id }, data: { name, dailyCredits, description: typeof body.description === "string" ? body.description.slice(0, 300) : existing.description, active: body.active !== false, features } })
+      : await db.plan.create({ data: { name, dailyCredits, description: typeof body.description === "string" ? body.description.slice(0, 300) : "", active: body.active !== false, features: { models: [], sandboxConcurrency } } });
     return NextResponse.json({ ok: true, plan });
   }
   if (body.action === "assign-plan" && typeof body.userId === "string" && typeof body.planId === "string") {
