@@ -709,3 +709,12 @@ h1.md-heading{font-size:1.55em}h2.md-heading{font-size:1.35em}h3.md-heading{font
   .user-plan-row { grid-template-columns: minmax(0,1fr) minmax(115px,.7fr); gap: 12px; }
   .user-plan-select { grid-column: 1 / -1; }
 }
+
+
+/* Compact searchable admin controls and explicit numeric plan fields */
+.model-access-search{max-width:460px;margin:14px 0}
+.plan-number-field{display:flex;min-width:150px;flex-direction:column;gap:5px;color:var(--muted);font-size:10px;text-align:left}
+.plan-number-field input{width:100%;min-width:0}
+.user-plan-list{min-height:52px}
+.user-plan-row{grid-template-columns:minmax(0,1.2fr) minmax(120px,.8fr) minmax(170px,.8fr)}
+@media(max-width:680px){.user-plan-row{grid-template-columns:minmax(0,1fr) minmax(115px,.7fr)}.user-plan-select{grid-column:1/-1}}
