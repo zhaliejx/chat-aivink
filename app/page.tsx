@@ -13,6 +13,7 @@ type Me = { id: string; username: string; avatar: string | null; plan: string; c
 type Category = { id: string; name: string; color: string };
 type Project = { id: string; title: string; description: string; categoryId: string | null; category: Category | null; updatedAt: string; _count?: { messages: number } };
 type Skill = { id: string; name: string; description: string; instructions: string; enabled: boolean };
+type Conversation = { id: string; title: string; projectId: string | null; updatedAt: string; messageCount: number };
 type Preferences = { theme: string; accent: string; enterToSend: boolean; compactMode: boolean; showSuggestions: boolean };
 
 const defaults: Preferences = { theme: "dark", accent: "green", enterToSend: true, compactMode: false, showSuggestions: true };
@@ -130,6 +131,7 @@ export default function Home() {
   const [artifacts, setArtifacts] = useState<Array<{name:string;url:string;details:string}>>([]);
   const [fileSidebarOpen,setFileSidebarOpen]=useState(true);
   const [chatFiles,setChatFiles]=useState<Array<{path:string;bytes:number;type:string}>>([]);
+  const [history,setHistory]=useState<Conversation[]>([]);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -150,7 +152,10 @@ export default function Home() {
   }, []);
 
   useEffect(() => { refresh(); }, [refresh]);
-  useEffect(() => { if (me) { loadWorkspace(); loadSettings(); fetch("/api/models",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(d=>{if(d){setAvailableModels(d.models||[]);setModelOptions(d.modelOptions|| (d.models||[]).map((id:string)=>({id,name:id,provider:""})));setSelectedModel(d.defaultModel || d.models?.[0] || "");}}); } else { setAvailableModels([]); setModelOptions([]); setSelectedModel(""); setModelMenuOpen(false); } }, [me, loadWorkspace, loadSettings]);
+  const loadHistory = useCallback(async () => { const r=await fetch("/api/history",{cache:"no-store"}); if(r.ok){const d=await r.json();setHistory(d.conversations||[]);} },[]);
+  const openConversation = async (id:string) => { const r=await fetch("/api/history/"+encodeURIComponent(id),{cache:"no-store"}); if(!r.ok){setNotice("Could not load this conversation.");return;} const d=await r.json();setChatId(id);setMessages(d.messages||[]);setSelectedProject(null);setChatFiles([]);setArtifacts([]);setFileSidebarOpen(false);go("chat");refreshChatFiles(id); };
+  const deleteConversation = async (id:string) => { const r=await fetch("/api/history?id="+encodeURIComponent(id),{method:"DELETE"}); if(r.ok){setHistory(v=>v.filter(c=>c.id!==id));if(chatId===id){setChatId("");setMessages([]);}} };
+  useEffect(() => { if (me) { loadWorkspace(); loadSettings(); loadHistory(); fetch("/api/models",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(d=>{if(d){setAvailableModels(d.models||[]);setModelOptions(d.modelOptions|| (d.models||[]).map((id:string)=>({id,name:id,provider:""})));setSelectedModel(d.defaultModel || d.models?.[0] || "");}}); } else { setAvailableModels([]); setModelOptions([]); setSelectedModel(""); setModelMenuOpen(false); } }, [me, loadWorkspace, loadSettings]);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
   const loadAdmin = useCallback(async () => {
     const r = await fetch("/api/admin", { cache: "no-store" });
@@ -230,7 +235,10 @@ export default function Home() {
           }
         }
         if (buffer.startsWith("data: ")) { try { const event=JSON.parse(buffer.slice(6)); if(event.type==="text"){answer+=event.content||"";} else if(event.type==="error"){streamError=event.error||"Request failed";setStreamStatus(streamError);} } catch {} }
-        setMessages([...next, { role: "assistant", content: answer ? (streamError ? answer + "\n\n" + streamError : answer) : (streamError || "The request finished without a text response."), reasoning }]);
+        const completed=[...next, { role: "assistant" as const, content: answer ? (streamError ? answer + "\n\n" + streamError : answer) : (streamError || "The request finished without a text response."), reasoning }];
+        setMessages(completed);
+        await fetch("/api/history",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:activeChatId,messages:completed,projectId:selectedProject?.id||null})});
+        loadHistory();
       }
     } catch { setMessages([...next, { role: "assistant", content: "Unable to reach Aivink. Please try again." }]); }
     finally { setBusy(false); setStreamStatus(""); refresh(); }
@@ -296,6 +304,7 @@ export default function Home() {
         <button className={"side-link " + (view === "projects" ? "active" : "")} onClick={() => go("projects")}><FolderKanban size={16}/> Projects <span className="nav-count">{projects.length || ""}</span></button>
         <button className={"side-link " + (view === "skills" ? "active" : "")} onClick={() => go("skills")}><Layers3 size={16}/> Skills <span className="nav-count">{skills.length || ""}</span></button>
       </div>
+      <div className="sidebar-section history-section"><span className="sidebar-label">RECENT CHATS</span><div className="history-list">{history.map(item=><div className={"history-item "+(chatId===item.id?"active":"")} key={item.id}><button type="button" className="history-open" title={item.title} onClick={()=>openConversation(item.id)}>{item.title}</button><button type="button" className="history-delete" aria-label={"Delete "+item.title} onClick={()=>deleteConversation(item.id)}><Trash2 size={13}/></button></div>)}</div></div>
       <div className="sidebar-spacer"/>
       <div className="sidebar-foot">
         <button className={"side-link " + (view === "settings" ? "active" : "")} onClick={() => go("settings")}><Settings2 size={16}/> Settings</button>
