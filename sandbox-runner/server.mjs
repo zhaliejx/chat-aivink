@@ -66,8 +66,10 @@ async function loadState() {
   } catch {}
 }
 async function inspectContainer(name) {
-  const result = await docker(["inspect", "-f", "{{.State.Status}}", name], 8_000);
-  return result.code === 0 ? result.stdout.trim() : null;
+  const result = await docker(["inspect", "-f", "{{.State.Status}}|{{.HostConfig.NetworkMode}}", name], 8_000);
+  if (result.code !== 0) return null;
+  const [status, networkMode] = result.stdout.trim().split("|");
+  return { status, networkMode };
 }
 let allocationQueue = Promise.resolve();
 function withAllocationLock(task) {
@@ -78,8 +80,14 @@ function withAllocationLock(task) {
 async function ensureContainer(key) {
   return withAllocationLock(async () => {
   const name = "aivink-sbx-" + key;
-  let status = await inspectContainer(name);
-  if (status === null) {
+  let container = await inspectContainer(name);
+  // Migrate legacy no-network sandboxes while preserving their named workspace volume.
+  if (container && container.networkMode === "none") {
+    const removed = await docker(["rm", "-f", name], 12_000);
+    if (removed.code !== 0) throw new Error("Could not recreate sandbox with network access: " + removed.stderr.slice(0, 300));
+    container = null;
+  }
+  if (container === null) {
     const running = await docker(["ps", "-q", "--filter", "label=aivink.managed=true"]);
     if (running.stdout.trim().split("\n").filter(Boolean).length >= MAX_RUNNING) {
       throw new Error("Sandbox capacity is currently full. Stop another active sandbox or try again shortly.");
@@ -89,7 +97,7 @@ async function ensureContainer(key) {
       "run", "-d", "--name", name,
       "--label", "aivink.managed=true",
       "--label", "aivink.key=" + key,
-      "--network", "none",
+      "--network", "bridge",
       "--cpus", "1",
       "--memory", "1g",
       "--memory-swap", "1g",
@@ -103,8 +111,8 @@ async function ensureContainer(key) {
       IMAGE, "/bin/sh", "-lc", "while :; do sleep 3600; done"
     ]);
     if (created.code !== 0) throw new Error("Could not create sandbox: " + created.stderr.slice(0, 500));
-    status = "running";
-  } else if (status !== "running") {
+    container = { status: "running", networkMode: "bridge" };
+  } else if (container.status !== "running") {
     const started = await docker(["start", name]);
     if (started.code !== 0) throw new Error("Could not start the existing sandbox: " + started.stderr.slice(0, 300));
   }
