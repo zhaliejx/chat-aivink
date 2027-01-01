@@ -161,13 +161,14 @@ export async function POST(request: NextRequest) {
  const key = selectedProvider ? decryptProviderKey(selectedProvider.encryptedKey) : process.env.AI_API_KEY;
  const upstreamModel = bareModel;
  if(!base||!key){await db.user.update({where:{id:userId},data:{requestUnitsRemaining:{increment:1}}});return NextResponse.json({error:"AI provider is not configured."},{status:503});}
- const [setting,selectedSkills,project]=await Promise.all([
+ const [setting,selectedSkills,project,attachedFiles]=await Promise.all([
   db.setting.findUnique({where:{key:"system_prompt"}}),
   db.skill.findMany({where:{userId,enabled:true,id:{in:Array.isArray(body.skillIds)?body.skillIds.slice(0,30):[]}}}),
-  body.projectId?db.project.findFirst({where:{id:body.projectId,userId},select:{title:true,description:true}}):Promise.resolve(null)
+  body.projectId?db.project.findFirst({where:{id:body.projectId,userId},select:{title:true,description:true}}):Promise.resolve(null),
+  db.chatFile.findMany({where:{userId,chatId,path:{not:{startsWith:"/tmp/.upload-"}}},select:{path:true,isBinary:true,mimeType:true}})
  ]);
  if(body.projectId&&!project){await db.user.update({where:{id:userId},data:{requestUnitsRemaining:{increment:1}}});return NextResponse.json({error:"Project not found. Credit refunded."},{status:404});}
- const context=[project?"Project: "+project.title+(project.description?"\n"+project.description:""):"",selectedSkills.length?"Relevant user skills:\n"+selectedSkills.map(s=>"## "+s.name+"\n"+s.instructions).join("\n\n"):""].filter(Boolean).join("\n\n");
+ const context=[project?"Project: "+project.title+(project.description?"\n"+project.description:""):"",selectedSkills.length?"Relevant user skills:\n"+selectedSkills.map(s=>"## "+s.name+"\n"+s.instructions).join("\n\n"):"",attachedFiles.length?"Files attached to this conversation (text files can be read with read_temp_file; binary files are available as downloads):\n"+attachedFiles.map(f=>"- "+f.path+" ["+f.mimeType+(f.isBinary?", binary":", text")+"]").join("\n"):""].filter(Boolean).join("\n\n");
  const system=[setting?.value||"You are Aivink, a concise and capable AI assistant. Avoid filler, repeated disclaimers, and generic introductions.",context,"You have tools for isolated per-chat temporary files under /tmp, ZIP creation, public web search, and a contained Linux command sandbox. Use run_command for shell commands, code execution, builds, and file processing. The sandbox has no network access and a persistent /workspace directory. Never claim a command succeeded unless the tool confirms it. Use tools when the task requires them. Never claim a file was created unless the tool confirms it. When using web_search, cite useful source URLs inline. Format answers with standard Markdown when it improves readability: fenced code blocks with language tags, tables for structured comparisons, headings, lists, blockquotes, inline code, and bold emphasis. Keep formatting clean and avoid unnecessary decoration. For models that support it, stream a separate user-facing explanation in the dedicated reasoning_summary field (or user_reasoning field). This must be a concise rationale or progress summary written for the user, not private internal chain-of-thought, hidden scratchpad, or raw deliberation. Do not put this explanation in the answer content stream. Keep user-facing progress concise."].filter(Boolean).join("\n\n");
  const stream=new ReadableStream({async start(controller){
   try{
