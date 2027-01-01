@@ -376,6 +376,13 @@ body{background:radial-gradient(ellipse at 70% 0%,rgba(53,230,184,.075),transpar
 .artifact-list a:before{content:"FILE";font-size:9px;font-weight:800;letter-spacing:.06em;color:#35e6b8}
 .artifact-list small{color:#85a99a;font-size:10px}
 .plan-model-access{display:flex;flex-direction:column;gap:8px;padding:0 0 15px;margin:0 0 12px;border-bottom:1px solid #1b2926}
+.plan-model-access>button{align-self:flex-start}
+.plan-model-access>button span{color:var(--muted);font-weight:500}
+.plan-presets{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.plan-presets>span{color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.06em}
+.plan-presets>div{display:flex;flex-wrap:wrap;gap:7px}
+@media(max-width:600px){.plan-presets>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.plan-presets button{justify-content:center}}
+
 .plan-model-access>span{color:#91a79e;font-size:11px;text-transform:uppercase;letter-spacing:.06em}
 .plan-model-access>div{display:flex;flex-wrap:wrap;gap:7px}
 .plan-model-access label{display:inline-flex;align-items:center;gap:6px;border:1px solid #294239;border-radius:7px;background:#0b1511;color:#cfe8dc;padding:6px 8px;font-size:11px}
