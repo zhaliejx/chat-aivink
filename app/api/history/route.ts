@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
   if (body.messages.some((m: any) => !m || !["user", "assistant"].includes(m.role) || typeof m.content !== "string" || m.content.length > 30000)) return NextResponse.json({ error: "Invalid messages." }, { status: 400 });
   const messages = body.messages.map((m: any) => ({ role: m.role, content: m.content, ...(typeof m.reasoning === "string" ? { reasoning: m.reasoning } : {}) }));
   const title = (messages.find((m: any) => m.role === "user")?.content || "New chat").replace(/\s+/g, " ").slice(0, 90);
-  const value = JSON.stringify({ title, messages, projectId: typeof body.projectId === "string" ? body.projectId : null });
+  const value = JSON.stringify({ title, messages, projectId: typeof body.projectId === "string" ? body.projectId : null, model: typeof body.model === "string" ? body.model.slice(0,240) : null });
   if (value.length > 2_000_000) return NextResponse.json({ error: "Conversation is too large to save." }, { status: 413 });
   await db.userSetting.upsert({ where: { userId_key: { userId, key: keyFor(body.id) } }, update: { value }, create: { userId, key: keyFor(body.id), value } });
   return NextResponse.json({ ok: true, title });
