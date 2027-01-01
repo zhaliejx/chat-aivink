@@ -652,3 +652,10 @@ h1.md-heading{font-size:1.55em}h2.md-heading{font-size:1.35em}h3.md-heading{font
 .chat-layout.with-file-sidebar{width:min(760px,calc(100% - 340px));margin-left:auto;margin-right:310px}
 @media(max-width:900px){.chat-layout.with-file-sidebar{width:calc(100% - 36px);margin:0 auto}.conversation-files-sidebar{top:58px;width:min(310px,86vw)}}
 @media(prefers-reduced-motion:reduce){.conversation-files-sidebar{transition:none}}
+
+/* Chat usability fixes */
+.topbar{position:sticky;top:0;z-index:80;flex-shrink:0;background:rgba(7,12,20,.94);backdrop-filter:blur(18px)}
+.message-content a,.markdown-content a{position:relative;z-index:1;color:#83baff;text-decoration:underline;text-decoration-color:#477db5;text-underline-offset:3px;cursor:pointer;pointer-events:auto;overflow-wrap:anywhere}
+.message-content a:hover,.markdown-content a:hover{color:#c1ddff;text-decoration-color:currentColor}
+.message-content{overflow-wrap:anywhere}
+@media(prefers-reduced-motion:no-preference){.message{animation:message-enter .22s ease-out both}@keyframes message-enter{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}}
