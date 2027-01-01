@@ -229,9 +229,10 @@ export default function Home() {
     if ((!text && !selectedAttachments.length) || busy || !me) return;
     const activeChatId = chatId || crypto.randomUUID();
     if (!chatId) setChatId(activeChatId);
+    setBusy(true);
     refreshChatFiles(activeChatId);
     let attachmentInfo:string[]=[];
-    try { attachmentInfo=await uploadAttachments(activeChatId, selectedAttachments); setAttachments(current=>current.filter(file=>!selectedAttachments.includes(file))); if(fileInputRef.current)fileInputRef.current.value=""; } catch(error) { setNotice(error instanceof Error?error.message:"File upload failed."); return; }
+    try { attachmentInfo=await uploadAttachments(activeChatId, selectedAttachments); setAttachments(current=>current.filter(file=>!selectedAttachments.includes(file))); if(fileInputRef.current)fileInputRef.current.value=""; } catch(error) { setNotice(error instanceof Error?error.message:"File upload failed."); setBusy(false); return; }
     const userContent=[text,attachmentInfo.length?"Attached files in this conversation workspace:\n"+attachmentInfo.map(x=>"- "+x).join("\n"):""].filter(Boolean).join("\n\n");
     const next = [...messages, { role: "user" as const, content: userContent }];
     setMessages([...next, { role: "assistant", content: "" }]); setInput(""); setBusy(true); setStreamStatus("Thinking");
