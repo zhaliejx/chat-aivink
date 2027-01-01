@@ -131,7 +131,7 @@ export default function Home() {
   const [artifacts, setArtifacts] = useState<Array<{name:string;url:string;details:string}>>([]);
   const [fileSidebarOpen,setFileSidebarOpen]=useState(true);
   const [chatFiles,setChatFiles]=useState<Array<{path:string;bytes:number;type:string}>>([]);
-  const [history,setHistory]=useState<Conversation[]>([]);
+  const [chatHistory,setChatHistory]=useState<Conversation[]>([]);
   const [attachments,setAttachments]=useState<File[]>([]);
   const fileInputRef=useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -154,9 +154,9 @@ export default function Home() {
   }, []);
 
   useEffect(() => { refresh(); }, [refresh]);
-  const loadHistory = useCallback(async () => { const r=await fetch("/api/history",{cache:"no-store"}); if(r.ok){const d=await r.json();setHistory(d.conversations||[]);} },[]);
+  const loadHistory = useCallback(async () => { const r=await fetch("/api/history",{cache:"no-store"}); if(r.ok){const d=await r.json();setChatHistory(d.conversations||[]);} },[]);
   const openConversation = async (id:string) => { const r=await fetch("/api/history/"+encodeURIComponent(id),{cache:"no-store"}); if(!r.ok){setNotice("Could not load this conversation.");return;} const d=await r.json();setChatId(id);setMessages(d.messages||[]);setSelectedProject(null);setChatFiles([]);setArtifacts([]);setFileSidebarOpen(false);go("chat");refreshChatFiles(id); };
-  const deleteConversation = async (id:string) => { const r=await fetch("/api/history?id="+encodeURIComponent(id),{method:"DELETE"}); if(r.ok){setHistory(v=>v.filter(c=>c.id!==id));if(chatId===id){setChatId("");setMessages([]);}} };
+  const deleteConversation = async (id:string) => { const r=await fetch("/api/history?id="+encodeURIComponent(id),{method:"DELETE"}); if(r.ok){setChatHistory(v=>v.filter(c=>c.id!==id));if(chatId===id){setChatId("");setMessages([]);}} };
   useEffect(() => { if (me) { loadWorkspace(); loadSettings(); loadHistory(); fetch("/api/models",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(d=>{if(d){setAvailableModels(d.models||[]);setModelOptions(d.modelOptions|| (d.models||[]).map((id:string)=>({id,name:id,provider:""})));setSelectedModel(d.defaultModel || d.models?.[0] || "");}}); } else { setAvailableModels([]); setModelOptions([]); setSelectedModel(""); setModelMenuOpen(false); } }, [me, loadWorkspace, loadSettings]);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
   const loadAdmin = useCallback(async () => {
@@ -327,7 +327,7 @@ export default function Home() {
         <button className={"side-link " + (view === "projects" ? "active" : "")} onClick={() => go("projects")}><FolderKanban size={16}/> Projects <span className="nav-count">{projects.length || ""}</span></button>
         <button className={"side-link " + (view === "skills" ? "active" : "")} onClick={() => go("skills")}><Layers3 size={16}/> Skills <span className="nav-count">{skills.length || ""}</span></button>
       </div>
-      <div className="sidebar-section history-section"><span className="sidebar-label">RECENT CHATS</span><div className="history-list">{history.map(item=><div className={"history-item "+(chatId===item.id?"active":"")} key={item.id}><button type="button" className="history-open" title={item.title} onClick={()=>openConversation(item.id)}>{item.title}</button><button type="button" className="history-delete" aria-label={"Delete "+item.title} onClick={()=>deleteConversation(item.id)}><Trash2 size={13}/></button></div>)}</div></div>
+      <div className="sidebar-section history-section"><span className="sidebar-label">RECENT CHATS</span><div className="history-list">{chatHistory.map(item=><div className={"history-item "+(chatId===item.id?"active":"")} key={item.id}><button type="button" className="history-open" title={item.title} onClick={()=>openConversation(item.id)}>{item.title}</button><button type="button" className="history-delete" aria-label={"Delete "+item.title} onClick={()=>deleteConversation(item.id)}><Trash2 size={13}/></button></div>)}</div></div>
       <div className="sidebar-spacer"/>
       <div className="sidebar-foot">
         <button className={"side-link " + (view === "settings" ? "active" : "")} onClick={() => go("settings")}><Settings2 size={16}/> Settings</button>
