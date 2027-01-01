@@ -118,6 +118,7 @@ export default function Home() {
   const [userPlanSearch, setUserPlanSearch] = useState("");
   const [userSearchBusy, setUserSearchBusy] = useState(false);
   const [modelAccessSearch, setModelAccessSearch] = useState("");
+  const [expandedPlanModels, setExpandedPlanModels] = useState<Record<string, boolean>>({});
   const [requestCount, setRequestCount] = useState(0);
   const [modelCatalog, setModelCatalog] = useState<string[]>([]);
   const [modelCatalogText, setModelCatalogText] = useState("");
@@ -325,6 +326,14 @@ export default function Home() {
     if (r.ok) await loadAdmin();
     else { const d = await r.json(); setNotice(d.error || "Could not update model access."); }
   };
+  const createPlanPreset = async (name: "Booster" | "Supporter" | "Owner" | "Team") => {
+    const existing = plans.find(plan => plan.name.toLowerCase() === name.toLowerCase());
+    const r = await fetch("/api/admin", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "save-plan", id: existing?.id, name, dailyCredits: existing?.dailyCredits ?? 0, sandboxConcurrency: existing?.features?.sandboxConcurrency ?? 0, models: [] }) });
+    const d = await r.json();
+    if (!r.ok) { setNotice(d.error || "Could not apply the " + name + " preset."); return; }
+    await loadAdmin();
+    setNotice(name + " preset saved with no allowed models.");
+  };
   const assignUserPlan = async (userId: string, planId: string) => {
     const r = await fetch("/api/admin", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "assign-plan", userId, planId }) });
     const d = await r.json();
@@ -388,7 +397,8 @@ export default function Home() {
         <div className="admin-grid">
           <section className="panel"><div className="panel-heading"><div><h2>Plans & allowances</h2><p>Daily credits reset at midnight Philippine Time. 1 credit = 50 requests.</p></div><Settings2 size={18}/></div>
             <div className="search-field model-access-search"><Search size={15}/><input value={modelAccessSearch} onChange={e=>setModelAccessSearch(e.target.value)} placeholder="Search model IDs across plans" aria-label="Search models"/></div>
-            {plans.map(p=><div className="plan-entry" key={p.id}><div className="plan-row"><div><b>{p.name}</b><small>{p.description || "No description"} · {p.active ? "Active" : "Inactive"}</small></div><strong>{p.dailyCredits} credits/day · {p.features?.sandboxConcurrency ?? 0} concurrent sandboxes</strong><button className="secondary" onClick={()=>{setEditingPlanId(p.id);setPlanName(p.name);setPlanCredits(String(p.dailyCredits));setPlanSandboxConcurrency(String(p.features?.sandboxConcurrency ?? 0));}}>Edit</button></div><div className="plan-model-access"><span>Allowed models</span><div>{modelCatalog.filter(model=>model.toLowerCase().includes(modelAccessSearch.trim().toLowerCase())).map(model=><label key={model}><input type="checkbox" checked={Array.isArray(p.features?.models) && p.features.models.includes(model)} onChange={e=>togglePlanModel(p,model,e.target.checked)}/>{modelLabel(model)}</label>)}</div></div></div>)}
+            {plans.map(p=><div className="plan-entry" key={p.id}><div className="plan-row"><div><b>{p.name}</b><small>{p.description || "No description"} · {p.active ? "Active" : "Inactive"}</small></div><strong>{p.dailyCredits} credits/day · {p.features?.sandboxConcurrency ?? 0} concurrent sandboxes</strong><button className="secondary" onClick={()=>{setEditingPlanId(p.id);setPlanName(p.name);setPlanCredits(String(p.dailyCredits));setPlanSandboxConcurrency(String(p.features?.sandboxConcurrency ?? 0));}}>Edit</button></div><div className="plan-model-access"><button type="button" className="secondary" aria-expanded={!!expandedPlanModels[p.id]} onClick={()=>setExpandedPlanModels(current=>({...current,[p.id]:!current[p.id]}))}>{expandedPlanModels[p.id] ? "Hide model access" : "Manage allowed models"} <span>({Array.isArray(p.features?.models) ? p.features.models.length : 0} allowed)</span></button>{expandedPlanModels[p.id] && <><div className="search-field model-access-search"><Search size={15}/><input value={modelAccessSearch} onChange={e=>setModelAccessSearch(e.target.value)} placeholder="Filter model IDs" aria-label={"Filter models for "+p.name}/></div><div>{modelCatalog.filter(model=>model.toLowerCase().includes(modelAccessSearch.trim().toLowerCase())).map(model=><label key={model}><input type="checkbox" checked={Array.isArray(p.features?.models) && p.features.models.includes(model)} onChange={e=>togglePlanModel(p,model,e.target.checked)}/>{modelLabel(model)}</label>)}</div></>}</div></div>)}
+            <div className="plan-presets"><span>Quick presets · no models</span><div>{(["Booster","Supporter","Owner","Team"] as const).map(name=><button type="button" className="secondary" key={name} onClick={()=>createPlanPreset(name)}>{name}</button>)}</div></div>
             <div className="plan-create"><input value={planName} onChange={e=>setPlanName(e.target.value)} aria-label="Plan name" placeholder="Plan name"/><input value={planCredits} onChange={e=>setPlanCredits(e.target.value)} aria-label="Daily credits" type="number" min="0"/><label className="plan-number-field"><span>Sandbox concurrency</span><input value={planSandboxConcurrency} onChange={e=>setPlanSandboxConcurrency(e.target.value)} aria-label="Concurrent sandboxes" title="Maximum simultaneous sandboxes per user; 0 disables sandbox access" type="number" inputMode="numeric" step="1" min="0" max="20" placeholder="0"/></label><button className="primary" onClick={savePlan}>{editingPlanId ? "Save changes" : "Add plan"}</button></div>
           </section>
           <section className="panel"><div className="panel-heading"><div><h2>AI providers</h2><p>Connect an OpenAI-compatible API. Aivink discovers model IDs automatically; API keys are encrypted at rest.</p></div><Bot size={18}/></div>
