@@ -5,7 +5,7 @@ import {
   ArrowUp, Bot, Check, ChevronDown, CircleHelp, CircleUserRound, Command,
   FolderKanban, FolderPlus, LogOut, MessageSquarePlus, Plus, Settings2,
   ShieldCheck, Sparkles, Trash2, WandSparkles, X, SlidersHorizontal,
-  Layers3, Palette, Search, ToggleLeft, ToggleRight, Pencil, ArrowLeft, Menu, Copy
+  Layers3, Palette, Search, ToggleLeft, ToggleRight, Pencil, ArrowLeft, Menu, Copy, Paperclip
 } from "lucide-react";
 
 type Message = { role: "user" | "assistant"; content: string; reasoning?: string };
@@ -132,6 +132,8 @@ export default function Home() {
   const [fileSidebarOpen,setFileSidebarOpen]=useState(true);
   const [chatFiles,setChatFiles]=useState<Array<{path:string;bytes:number;type:string}>>([]);
   const [history,setHistory]=useState<Conversation[]>([]);
+  const [attachments,setAttachments]=useState<File[]>([]);
+  const fileInputRef=useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -204,13 +206,34 @@ export default function Home() {
 
   const refreshChatFiles = useCallback(async (id:string) => { if(!id)return; const r=await fetch("/api/files/"+encodeURIComponent(id),{cache:"no-store"}); if(r.ok){const d=await r.json();setChatFiles(d.files||[]);} },[]);
 
+  const uploadAttachments = async (id:string) => {
+    const uploaded:string[]=[];
+    for(const file of attachments){
+      if(file.size>10*1024*1024) throw new Error(file.name+" exceeds the 10 MB limit.");
+      const fileId=crypto.randomUUID(); const total=Math.max(1,Math.ceil(file.size/(1024*1024)));
+      for(let index=0;index<total;index++){
+        const form=new FormData(); form.set("action","chunk"); form.set("fileId",fileId); form.set("index",String(index)); form.set("total",String(total)); form.set("chunk",file.slice(index*1024*1024,(index+1)*1024*1024));
+        const response=await fetch("/api/files/"+encodeURIComponent(id)+"/upload",{method:"POST",body:form});
+        if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.error||"Upload failed: "+file.name);}
+      }
+      const form=new FormData(); form.set("action","finalize"); form.set("fileId",fileId); form.set("name",file.name); form.set("mimeType",file.type||"application/octet-stream"); form.set("size",String(file.size)); form.set("total",String(total));
+      const response=await fetch("/api/files/"+encodeURIComponent(id)+"/upload",{method:"POST",body:form});
+      if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.error||"Could not finish upload: "+file.name);}
+      uploaded.push("/tmp/"+file.name+" ("+file.size+" bytes)");
+    }
+    setAttachments([]); refreshChatFiles(id); return uploaded;
+  };
+
   const send = async () => {
     const text = input.trim();
-    if (!text || busy || !me) return;
+    if ((!text && !attachments.length) || busy || !me) return;
     const activeChatId = chatId || crypto.randomUUID();
     if (!chatId) setChatId(activeChatId);
     refreshChatFiles(activeChatId);
-    const next = [...messages, { role: "user" as const, content: text }];
+    let attachmentInfo:string[]=[];
+    try { attachmentInfo=await uploadAttachments(activeChatId); } catch(error) { setNotice(error instanceof Error?error.message:"File upload failed."); return; }
+    const userContent=[text,attachmentInfo.length?"Attached files in this conversation workspace:\n"+attachmentInfo.map(x=>"- "+x).join("\n"):""].filter(Boolean).join("\n\n");
+    const next = [...messages, { role: "user" as const, content: userContent }];
     setMessages([...next, { role: "assistant", content: "" }]); setInput(""); setBusy(true); setStreamStatus("Thinking…");
     try {
       const enabledSkills = skills.filter(s => s.enabled).map(s => s.id);
@@ -365,7 +388,7 @@ export default function Home() {
           {preferences.showSuggestions && <div className="starter-grid">{starters.map(({icon:Icon,title,prompt})=><button className="starter-card" key={title} onClick={()=>{setInput(prompt);inputRef.current?.focus();}}><span className="starter-icon"><Icon size={18}/></span><span>{title}</span><ArrowUp size={14} className="starter-arrow"/></button>)}</div>}
           {selectedProject && <button className="back-to-projects" onClick={()=>go("projects")}><ArrowLeft size={14}/> Back to projects</button>}
         </div> : <div className="messages">{messages.map((m,i)=><article className={"message "+m.role} key={i}><div className="message-avatar">{m.role==="user"?(me?.avatar?<img src={me.avatar} alt=""/>:<CircleUserRound size={17}/>):<img className="assistant-mark" src="https://aivink.xyz/assets/logos/aivink-64.png?v=4" alt="Aivink"/>}</div><div className="message-body"><div className="message-name">{m.role==="user"?me?.username||"You":"Aivink"}</div><div className="message-content">{m.content ? (m.role==="assistant" ? <MarkdownContent content={m.content}/> : <div className="user-message-text">{m.content}</div>) : (busy?(streamStatus || "Generating response…"):"")}</div>{m.role==="assistant" && !!m.reasoning && <details className="reasoning-panel" open={busy}><summary><span className="reasoning-pulse"/>Reasoning summary</summary><div className="reasoning-content"><MarkdownContent content={m.reasoning}/></div></details>}{m.role==="assistant" && m.content && <div className="message-actions"><button type="button" onClick={async()=>{try{await navigator.clipboard.writeText(m.content);setNotice("Message copied.");}catch{setNotice("Clipboard access is unavailable.");}}}><Copy size={13}/> Copy text</button></div>}</div></article>)}<div ref={endRef}/></div>}
-        <div className="composer-area">{!me && <div className="signin-note">Sign in with Discord to start using your AI workspace.</div>}{selectedProject && <div className="attached-project"><FolderKanban size={13}/> Project: {selectedProject.title}<button onClick={()=>setSelectedProject(null)}><X size={13}/></button></div>}<div className="composer-tools"><div className="model-picker-wrap">{availableModels.length>0 && <div className="model-picker"><span className="model-picker-caption">MODEL</span><button type="button" className={"model-picker-trigger "+(modelMenuOpen?"open":"")} aria-haspopup="listbox" aria-expanded={modelMenuOpen} onClick={()=>setModelMenuOpen(v=>!v)} onKeyDown={e=>{if(e.key==="Escape")setModelMenuOpen(false);}}><span className="model-picker-current">{modelOptions.find(m=>m.id===selectedModel)?.name || modelLabel(selectedModel) || "Select model"}<small>{modelOptions.find(m=>m.id===selectedModel)?.provider || "Available model"}</small></span><ChevronDown size={15}/></button>{modelMenuOpen && <><button type="button" className="model-picker-dismiss" aria-label="Close model menu" onClick={()=>setModelMenuOpen(false)}/><div className="model-picker-menu" role="listbox" aria-label="Choose AI model">{modelOptions.map((model,i)=><button type="button" role="option" aria-selected={selectedModel===model.id} className={"model-option "+(selectedModel===model.id?"selected":"")} key={model.id+"-"+i} onClick={()=>{setSelectedModel(model.id);setModelMenuOpen(false);}}><span className="model-option-icon"><Bot size={15}/></span><span className="model-option-copy"><b>{model.name}</b><small>{model.provider || "Custom provider"}</small></span>{selectedModel===model.id && <Check size={15}/>}</button>)}</div></>}</div>}</div>{streamStatus && <span className="stream-status">{streamStatus}</span>}</div><div className="composer"><textarea ref={inputRef} value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&preferences.enterToSend){e.preventDefault();send();}}} placeholder={me?"Message Aivink…":"Sign in to start a conversation"} disabled={!me||busy} rows={1}/><div className="composer-bottom"><span className="composer-hint">AI can make mistakes. Check important details.</span><button className="send-button" onClick={send} disabled={!me||busy||!input.trim()} aria-label="Send message"><ArrowUp size={18}/></button></div></div>{artifacts.length>0 && <div className="artifact-list">{artifacts.map((artifact,i)=><a key={i} href={artifact.url} target="_blank" rel="noreferrer"><span>{artifact.name}</span><small>{artifact.details}</small></a>)}</div>}<div className="composer-foot"><span>Aivink</span><span>{preferences.enterToSend?"Enter to send":"Ctrl + Enter to send"} <kbd>↵</kbd></span></div></div>
+        <div className="composer-area">{!me && <div className="signin-note">Sign in with Discord to start using your AI workspace.</div>}{selectedProject && <div className="attached-project"><FolderKanban size={13}/> Project: {selectedProject.title}<button onClick={()=>setSelectedProject(null)}><X size={13}/></button></div>}<div className="composer-tools"><div className="model-picker-wrap">{availableModels.length>0 && <div className="model-picker"><span className="model-picker-caption">MODEL</span><button type="button" className={"model-picker-trigger "+(modelMenuOpen?"open":"")} aria-haspopup="listbox" aria-expanded={modelMenuOpen} onClick={()=>setModelMenuOpen(v=>!v)} onKeyDown={e=>{if(e.key==="Escape")setModelMenuOpen(false);}}><span className="model-picker-current">{modelOptions.find(m=>m.id===selectedModel)?.name || modelLabel(selectedModel) || "Select model"}<small>{modelOptions.find(m=>m.id===selectedModel)?.provider || "Available model"}</small></span><ChevronDown size={15}/></button>{modelMenuOpen && <><button type="button" className="model-picker-dismiss" aria-label="Close model menu" onClick={()=>setModelMenuOpen(false)}/><div className="model-picker-menu" role="listbox" aria-label="Choose AI model">{modelOptions.map((model,i)=><button type="button" role="option" aria-selected={selectedModel===model.id} className={"model-option "+(selectedModel===model.id?"selected":"")} key={model.id+"-"+i} onClick={()=>{setSelectedModel(model.id);setModelMenuOpen(false);}}><span className="model-option-icon"><Bot size={15}/></span><span className="model-option-copy"><b>{model.name}</b><small>{model.provider || "Custom provider"}</small></span>{selectedModel===model.id && <Check size={15}/>}</button>)}</div></>}</div>}</div>{streamStatus && <span className="stream-status">{streamStatus}</span>}</div><div className="composer"><input ref={fileInputRef} className="attachment-input" type="file" multiple onChange={e=>setAttachments(current=>[...current,...Array.from(e.target.files||[]).filter(file=>file.size<=10*1024*1024)])}/><div className="attachment-row">{attachments.map((file,index)=><span className="attachment-chip" key={file.name+"-"+index}>{file.name}<button type="button" onClick={()=>setAttachments(current=>current.filter((_,i)=>i!==index))} aria-label={"Remove "+file.name}><X size={12}/></button></span>)}</div><textarea ref={inputRef} value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&preferences.enterToSend){e.preventDefault();send();}}} placeholder={me?"Message Aivink…":"Sign in to start a conversation"} disabled={!me||busy} rows={1}/><div className="composer-bottom"><span className="composer-hint">AI can make mistakes. Check important details.</span><button type="button" className="attach-button" onClick={()=>fileInputRef.current?.click()} aria-label="Attach files"><Paperclip size={16}/></button><button className="send-button" onClick={send} disabled={!me||busy||(!input.trim()&&!attachments.length)} aria-label="Send message"><ArrowUp size={18}/></button></div></div>{artifacts.length>0 && <div className="artifact-list">{artifacts.map((artifact,i)=><a key={i} href={artifact.url} target="_blank" rel="noreferrer"><span>{artifact.name}</span><small>{artifact.details}</small></a>)}</div>}<div className="composer-foot"><span>Aivink</span><span>{preferences.enterToSend?"Enter to send":"Ctrl + Enter to send"} <kbd>↵</kbd></span></div></div>
       </div>}
     </section>
   </main>;
