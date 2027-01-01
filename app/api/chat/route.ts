@@ -179,7 +179,7 @@ export async function POST(request: NextRequest) {
    const imageContent:any[]=[{type:"text",text:"Analyze the attached image(s) carefully. Describe visible contents, read legible text, identify relevant objects, layout, and details. If multiple images are present, label each by filename. Do not guess details that are not visible."}];
    for(const file of imageFiles){const bytes=Buffer.from(file.content,"base64");if(bytes.length<=10*1024*1024)imageContent.push({type:"image_url",image_url:{url:"data:"+file.mimeType+";base64,"+file.content,detail:"high"}});}
    if(imageContent.length>1){
-    const visionResponse=await fetch(visionBase.replace(/\\/+$/,"")+"/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+visionKey},body:JSON.stringify({model:visionModel,stream:false,messages:[{role:"user",content:imageContent}]}),signal:AbortSignal.timeout(45000)});
+    const visionResponse=await fetch(visionBase.replace(/\/+$/,"")+"/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+visionKey},body:JSON.stringify({model:visionModel,stream:false,messages:[{role:"user",content:imageContent}]}),signal:AbortSignal.timeout(45000)});
     const visionData=await visionResponse.json().catch(()=>({}));
     if(visionResponse.ok){const description=visionData.choices?.[0]?.message?.content;imageContext=typeof description==="string"?"Visual analysis of the user-attached images:\\n"+description:"";}
     else imageContext="Image files were attached, but the image-analysis service returned an error: "+String(visionData.error?.message||visionResponse.status).slice(0,180);
