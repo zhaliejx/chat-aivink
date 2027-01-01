@@ -59,7 +59,7 @@ async function runTool(name:string,args:any,userId:string,chatId:string) {
   if (name === "run_command") {
     const command = typeof args.command === "string" ? args.command.trim() : "";
     if (!command || command.length > 12000) throw new Error("Provide a non-empty shell command under 12,000 characters.");
-    const runnerUrl = (process.env.SANDBOX_RUNNER_URL || "").replace(/\\/$/, "");
+    const runnerUrl = (process.env.SANDBOX_RUNNER_URL || "").replace(/\/+$/, "");
     const runnerSecret = process.env.SANDBOX_RUNNER_SECRET || "";
     if (!runnerUrl || runnerSecret.length < 48) throw new Error("The Aivink sandbox runner is not configured yet.");
     const account = await db.user.findUnique({ where: { id: userId }, include: { plan: true } });
