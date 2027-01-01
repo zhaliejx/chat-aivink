@@ -116,6 +116,8 @@ export default function Home() {
   const [userCount, setUserCount] = useState(0);
   const [adminUsers, setAdminUsers] = useState<any[]>([]);
   const [userPlanSearch, setUserPlanSearch] = useState("");
+  const [userSearchBusy, setUserSearchBusy] = useState(false);
+  const [modelAccessSearch, setModelAccessSearch] = useState("");
   const [requestCount, setRequestCount] = useState(0);
   const [modelCatalog, setModelCatalog] = useState<string[]>([]);
   const [modelCatalogText, setModelCatalogText] = useState("");
@@ -164,8 +166,20 @@ export default function Home() {
     const r = await fetch("/api/admin", { cache: "no-store" });
     const d = await r.json();
     if (!r.ok) { setNotice(d.error || "Admin access denied."); return; }
-    setPlans(d.plans); setAdminUsers(d.userRows || []); setPrompt(d.systemPrompt); setUserCount(d.users); setRequestCount(d.requests); setModelCatalog(d.models || []); setModelCatalogText((d.models || []).join("\n")); setProviders(d.providers || []); setNotice("");
+    setPlans(d.plans); setPrompt(d.systemPrompt); setUserCount(d.users); setRequestCount(d.requests); setModelCatalog(d.models || []); setModelCatalogText((d.models || []).join("\n")); setProviders(d.providers || []); setNotice("");
   }, []);
+  useEffect(() => {
+    const query = userPlanSearch.trim();
+    if (!query) { setAdminUsers([]); setUserSearchBusy(false); return; }
+    let active = true;
+    setUserSearchBusy(true);
+    const timer = window.setTimeout(async () => {
+      try { const response = await fetch("/api/admin?userSearch=" + encodeURIComponent(query), { cache: "no-store" }); const data = await response.json(); if (active && response.ok) setAdminUsers(data.userRows || []); }
+      catch { if (active) setNotice("Could not search users."); }
+      finally { if (active) setUserSearchBusy(false); }
+    }, 250);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [userPlanSearch]);
   useEffect(() => {
     const sync = () => { const open = location.hash === "#admin"; setAdminOpen(open); if (open) loadAdmin(); };
     sync(); window.addEventListener("hashchange", sync);
@@ -324,7 +338,12 @@ export default function Home() {
     setNotice(r.ok ? "System prompt saved." : "Could not save system prompt.");
   };
   const savePlan = async () => {
-    const r = await fetch("/api/admin", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "save-plan", id: editingPlanId, name: planName, dailyCredits: Number(planCredits), sandboxConcurrency: Number(planSandboxConcurrency) }) });
+    const credits = Number(planCredits);
+    const concurrency = Number(planSandboxConcurrency);
+    if (!planName.trim()) { setNotice("Enter a plan name."); return; }
+    if (!Number.isInteger(credits) || credits < 0 || credits > 100000) { setNotice("Daily credits must be a whole number from 0 to 100000."); return; }
+    if (!Number.isInteger(concurrency) || concurrency < 0 || concurrency > 20) { setNotice("Sandbox concurrency must be a whole number from 0 to 20."); return; }
+    const r = await fetch("/api/admin", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "save-plan", id: editingPlanId, name: planName.trim(), dailyCredits: credits, sandboxConcurrency: concurrency }) });
     const d = await r.json();
     if (r.ok) { setEditingPlanId(null); setPlanName("Pro"); setPlanCredits("50"); setPlanSandboxConcurrency("0"); await loadAdmin(); setNotice(editingPlanId ? "Plan updated." : "Plan created."); }
     else setNotice(d.error || "Could not save plan.");
@@ -365,11 +384,12 @@ export default function Home() {
       {adminOpen ? <div className="admin-wrap">
         <div className="admin-head"><div><span className="eyebrow">AIVINK / ADMIN</span><h1>Control center</h1><p>Manage access, usage allowances, and agent behavior.</p></div><button className="secondary" onClick={()=>{setAdminOpen(false);location.hash="";}}><X size={15}/> Close</button></div>
         <div className="stats"><div><small>Registered users</small><b>{userCount.toLocaleString()}</b></div><div><small>Successful requests</small><b>{requestCount.toLocaleString()}</b></div><div><small>Daily reset</small><b>00:00 PHT</b></div></div>
-        <section className="panel user-plan-panel"><div className="panel-heading"><div><h2>User plan management</h2><p>Assign an individual plan to any registered account. Changing a plan resets that user’s current allowance to the new daily limit.</p></div><CircleUserRound size={18}/></div><div className="search-field"><Search size={15}/><input value={userPlanSearch} onChange={e=>setUserPlanSearch(e.target.value)} placeholder="Search by username or Discord ID" aria-label="Search users"/></div><div className="user-plan-list">{adminUsers.filter(u=>(u.username+" "+u.discordId).toLowerCase().includes(userPlanSearch.toLowerCase())).map(u=><div className="user-plan-row" key={u.id}><div className="user-plan-identity"><span className="avatar">{u.avatar?<img src={u.avatar} alt=""/>:<CircleUserRound size={17}/>}</span><span><b>{u.username}</b><small>Discord ID: {u.discordId}</small></span></div><div className="user-plan-current"><b>{u.plan?.name || "Unknown plan"}</b><small>{(u.requestUnitsRemaining/50).toFixed(2)} credits remaining</small></div><label className="user-plan-select"><span>Change plan</span><select value={u.planId} onChange={e=>assignUserPlan(u.id,e.target.value)} aria-label={"Plan for "+u.username}>{plans.map(p=><option key={p.id} value={p.id} disabled={!p.active}>{p.name}{p.active?"":" (inactive)"}</option>)}</select></label></div>)}{adminUsers.length===0?<p className="provider-empty">No registered users found.</p>:adminUsers.filter(u=>(u.username+" "+u.discordId).toLowerCase().includes(userPlanSearch.toLowerCase())).length===0?<p className="provider-empty">No users match that search.</p>:null}</div></section>
+        <section className="panel user-plan-panel"><div className="panel-heading"><div><h2>User plan management</h2><p>Assign an individual plan to any registered account. Changing a plan resets that user’s current allowance to the new daily limit.</p></div><CircleUserRound size={18}/></div><div className="search-field"><Search size={15}/><input value={userPlanSearch} onChange={e=>setUserPlanSearch(e.target.value)} placeholder="Enter username, Discord ID, or user ID" aria-label="Search users"/></div><div className="user-plan-list">{userSearchBusy?<p className="provider-empty">Searching accounts…</p>:!userPlanSearch.trim()?<p className="provider-empty">Search by username, Discord ID, or account ID to find a user.</p>:adminUsers.map(u=><div className="user-plan-row" key={u.id}><div className="user-plan-identity"><span className="avatar">{u.avatar?<img src={u.avatar} alt=""/>:<CircleUserRound size={17}/>}</span><span><b>{u.username}</b><small>Discord ID: {u.discordId}</small></span></div><div className="user-plan-current"><b>{u.plan?.name || "Unknown plan"}</b><small>{(u.requestUnitsRemaining/50).toFixed(2)} credits remaining</small></div><label className="user-plan-select"><span>Change plan</span><select value={u.planId} onChange={e=>assignUserPlan(u.id,e.target.value)} aria-label={"Plan for "+u.username}>{plans.map(p=><option key={p.id} value={p.id} disabled={!p.active}>{p.name}{p.active?"":" (inactive)"}</option>)}</select></label></div>)}{!userSearchBusy && userPlanSearch.trim() && adminUsers.length===0?<p className="provider-empty">No users match that search.</p>:null}</div></section>
         <div className="admin-grid">
           <section className="panel"><div className="panel-heading"><div><h2>Plans & allowances</h2><p>Daily credits reset at midnight Philippine Time. 1 credit = 50 requests.</p></div><Settings2 size={18}/></div>
-            {plans.map(p=><div className="plan-entry" key={p.id}><div className="plan-row"><div><b>{p.name}</b><small>{p.description || "No description"} · {p.active ? "Active" : "Inactive"}</small></div><strong>{p.dailyCredits} credits/day · {p.features?.sandboxConcurrency ?? 0} concurrent sandboxes</strong><button className="secondary" onClick={()=>{setEditingPlanId(p.id);setPlanName(p.name);setPlanCredits(String(p.dailyCredits));setPlanSandboxConcurrency(String(p.features?.sandboxConcurrency ?? 0));}}>Edit</button></div><div className="plan-model-access"><span>Allowed models</span><div>{modelCatalog.map(model=><label key={model}><input type="checkbox" checked={Array.isArray(p.features?.models) && p.features.models.includes(model)} onChange={e=>togglePlanModel(p,model,e.target.checked)}/>{modelLabel(model)}</label>)}</div></div></div>)}
-            <div className="plan-create"><input value={planName} onChange={e=>setPlanName(e.target.value)} aria-label="Plan name" placeholder="Plan name"/><input value={planCredits} onChange={e=>setPlanCredits(e.target.value)} aria-label="Daily credits" type="number" min="0"/><input value={planSandboxConcurrency} onChange={e=>setPlanSandboxConcurrency(e.target.value)} aria-label="Concurrent sandboxes" title="Maximum simultaneous sandboxes per user; 0 disables sandbox access" type="number" min="0" max="20" placeholder="Sandboxes/user"/><button className="primary" onClick={savePlan}>{editingPlanId ? "Save changes" : "Add plan"}</button></div>
+            <div className="search-field model-access-search"><Search size={15}/><input value={modelAccessSearch} onChange={e=>setModelAccessSearch(e.target.value)} placeholder="Search model IDs across plans" aria-label="Search models"/></div>
+            {plans.map(p=><div className="plan-entry" key={p.id}><div className="plan-row"><div><b>{p.name}</b><small>{p.description || "No description"} · {p.active ? "Active" : "Inactive"}</small></div><strong>{p.dailyCredits} credits/day · {p.features?.sandboxConcurrency ?? 0} concurrent sandboxes</strong><button className="secondary" onClick={()=>{setEditingPlanId(p.id);setPlanName(p.name);setPlanCredits(String(p.dailyCredits));setPlanSandboxConcurrency(String(p.features?.sandboxConcurrency ?? 0));}}>Edit</button></div><div className="plan-model-access"><span>Allowed models</span><div>{modelCatalog.filter(model=>model.toLowerCase().includes(modelAccessSearch.trim().toLowerCase())).map(model=><label key={model}><input type="checkbox" checked={Array.isArray(p.features?.models) && p.features.models.includes(model)} onChange={e=>togglePlanModel(p,model,e.target.checked)}/>{modelLabel(model)}</label>)}</div></div></div>)}
+            <div className="plan-create"><input value={planName} onChange={e=>setPlanName(e.target.value)} aria-label="Plan name" placeholder="Plan name"/><input value={planCredits} onChange={e=>setPlanCredits(e.target.value)} aria-label="Daily credits" type="number" min="0"/><label className="plan-number-field"><span>Sandbox concurrency</span><input value={planSandboxConcurrency} onChange={e=>setPlanSandboxConcurrency(e.target.value)} aria-label="Concurrent sandboxes" title="Maximum simultaneous sandboxes per user; 0 disables sandbox access" type="number" inputMode="numeric" step="1" min="0" max="20" placeholder="0"/></label><button className="primary" onClick={savePlan}>{editingPlanId ? "Save changes" : "Add plan"}</button></div>
           </section>
           <section className="panel"><div className="panel-heading"><div><h2>AI providers</h2><p>Connect an OpenAI-compatible API. Aivink discovers model IDs automatically; API keys are encrypted at rest.</p></div><Bot size={18}/></div>
             <div className="provider-create"><input value={providerName} onChange={e=>setProviderName(e.target.value)} placeholder="Provider name (e.g. OpenRouter)" aria-label="Provider name"/><input value={providerBaseUrl} onChange={e=>setProviderBaseUrl(e.target.value)} placeholder="https://api.example.com/v1" aria-label="Provider API base URL"/><input value={providerApiKey} onChange={e=>setProviderApiKey(e.target.value)} placeholder="API key" aria-label="Provider API key" type="password" autoComplete="new-password"/><button className="primary" onClick={addProvider} disabled={providerBusy}>{providerBusy?"Connecting…":"Connect & fetch models"}</button></div>
