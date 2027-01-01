@@ -177,7 +177,7 @@ export async function POST(request: NextRequest) {
    const visionBase=visionProvider?visionProvider.baseUrl:base;
    const visionKey=visionProvider?decryptProviderKey(visionProvider.encryptedKey):key;
    const imageContent:any[]=[{type:"text",text:"Analyze the attached image(s) carefully. Describe visible contents, read legible text, identify relevant objects, layout, and details. If multiple images are present, label each by filename. Do not guess details that are not visible."}];
-   for(const file of imageFiles){const bytes=Buffer.from(file.content,"base64");if(bytes.length<=10*1024*1024)imageContent.push({type:"image_url",image_url:{url:"data:"+file.mimeType+";base64,"+file.content,detail:"high"}});}
+   for(const file of imageFiles){const bytes=Buffer.from(file.content,"base64");if(bytes.length<=10*1024*1024){imageContent.push({type:"text",text:"Image file: "+file.path.replace(/^\\/tmp\\//,"")});imageContent.push({type:"image_url",image_url:{url:"data:"+file.mimeType+";base64,"+file.content,detail:"high"}});}}
    if(imageContent.length>1){
     const visionResponse=await fetch(visionBase.replace(/\/+$/,"")+"/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+visionKey},body:JSON.stringify({model:visionModel,stream:false,messages:[{role:"user",content:imageContent}]}),signal:AbortSignal.timeout(45000)});
     const visionData=await visionResponse.json().catch(()=>({}));
