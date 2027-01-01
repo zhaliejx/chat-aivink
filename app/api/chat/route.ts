@@ -165,10 +165,28 @@ export async function POST(request: NextRequest) {
   db.setting.findUnique({where:{key:"system_prompt"}}),
   db.skill.findMany({where:{userId,enabled:true,id:{in:Array.isArray(body.skillIds)?body.skillIds.slice(0,30):[]}}}),
   body.projectId?db.project.findFirst({where:{id:body.projectId,userId},select:{title:true,description:true}}):Promise.resolve(null),
-  db.chatFile.findMany({where:{userId,chatId,path:{not:{startsWith:"/tmp/.upload-"}}},select:{path:true,isBinary:true,mimeType:true}})
+  db.chatFile.findMany({where:{userId,chatId,path:{not:{startsWith:"/tmp/.upload-"}}},select:{path:true,isBinary:true,mimeType:true,content:true}})
  ]);
  if(body.projectId&&!project){await db.user.update({where:{id:userId},data:{requestUnitsRemaining:{increment:1}}});return NextResponse.json({error:"Project not found. Credit refunded."},{status:404});}
- const context=[project?"Project: "+project.title+(project.description?"\n"+project.description:""):"",selectedSkills.length?"Relevant user skills:\n"+selectedSkills.map(s=>"## "+s.name+"\n"+s.instructions).join("\n\n"):"",attachedFiles.length?"Files attached to this conversation (text files can be read with read_temp_file; binary files are available as downloads):\n"+attachedFiles.map(f=>"- "+f.path+" ["+f.mimeType+(f.isBinary?", binary":", text")+"]").join("\n"):""].filter(Boolean).join("\n\n");
+ const imageFiles=attachedFiles.filter(file=>file.isBinary&&file.mimeType.startsWith("image/")).slice(0,4);
+ let imageContext="";
+ if(imageFiles.length){
+  try{
+   const visionModel=process.env.AI_VISION_MODEL||"gpt-4o-mini";
+   const visionProvider=providers.find(p=>p.active&&p.models.includes(visionModel));
+   const visionBase=visionProvider?visionProvider.baseUrl:base;
+   const visionKey=visionProvider?decryptProviderKey(visionProvider.encryptedKey):key;
+   const imageContent:any[]=[{type:"text",text:"Analyze the attached image(s) carefully. Describe visible contents, read legible text, identify relevant objects, layout, and details. If multiple images are present, label each by filename. Do not guess details that are not visible."}];
+   for(const file of imageFiles){const bytes=Buffer.from(file.content,"base64");if(bytes.length<=10*1024*1024)imageContent.push({type:"image_url",image_url:{url:"data:"+file.mimeType+";base64,"+file.content,detail:"high"}});}
+   if(imageContent.length>1){
+    const visionResponse=await fetch(visionBase.replace(/\\/+$/,"")+"/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+visionKey},body:JSON.stringify({model:visionModel,stream:false,messages:[{role:"user",content:imageContent}]}),signal:AbortSignal.timeout(45000)});
+    const visionData=await visionResponse.json().catch(()=>({}));
+    if(visionResponse.ok){const description=visionData.choices?.[0]?.message?.content;imageContext=typeof description==="string"?"Visual analysis of the user-attached images:\\n"+description:"";}
+    else imageContext="Image files were attached, but the image-analysis service returned an error: "+String(visionData.error?.message||visionResponse.status).slice(0,180);
+   }
+  }catch(error){imageContext="Image files were attached, but automatic image analysis was unavailable: "+(error instanceof Error?error.message:"unknown error");}
+ }
+ const context=[imageContext,project?"Project: "+project.title+(project.description?"\n"+project.description:""):"",selectedSkills.length?"Relevant user skills:\n"+selectedSkills.map(s=>"## "+s.name+"\n"+s.instructions).join("\n\n"):"",attachedFiles.length?"Files attached to this conversation (text files can be read with read_temp_file; binary files are available as downloads):\n"+attachedFiles.map(f=>"- "+f.path+" ["+f.mimeType+(f.isBinary?", binary":", text")+"]").join("\n"):""].filter(Boolean).join("\n\n");
  const system=[setting?.value||"You are Aivink, a concise and capable AI assistant. Avoid filler, repeated disclaimers, and generic introductions.",context,"You have tools for isolated per-chat temporary files under /tmp, ZIP creation, public web search, and a contained Linux command sandbox. Use run_command for shell commands, code execution, builds, and file processing. The sandbox has no network access and a persistent /workspace directory. Never claim a command succeeded unless the tool confirms it. Use tools when the task requires them. Never claim a file was created unless the tool confirms it. When using web_search, cite useful source URLs inline. Format answers with standard Markdown when it improves readability: fenced code blocks with language tags, tables for structured comparisons, headings, lists, blockquotes, inline code, and bold emphasis. Keep formatting clean and avoid unnecessary decoration. For models that support it, stream a separate user-facing explanation in the dedicated reasoning_summary field (or user_reasoning field). This must be a concise rationale or progress summary written for the user, not private internal chain-of-thought, hidden scratchpad, or raw deliberation. Do not put this explanation in the answer content stream. Keep user-facing progress concise."].filter(Boolean).join("\n\n");
  const stream=new ReadableStream({async start(controller){
   try{
