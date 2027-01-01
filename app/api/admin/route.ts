@@ -14,7 +14,7 @@ const parseModels = (value: string | null) => {
   try { const parsed = JSON.parse(value || "[]"); return Array.isArray(parsed) ? parsed.filter((m): m is string => typeof m === "string").slice(0, 200) : []; }
   catch { return []; }
 };
-export async function GET() {
+export async function GET(request: NextRequest) {
   if (!await guard()) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const [plans, prompt, users, requests, catalog, providers] = await Promise.all([
     db.plan.findMany({ orderBy: { createdAt: "asc" } }),
