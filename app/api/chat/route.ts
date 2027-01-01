@@ -69,7 +69,7 @@ async function runTool(name:string,args:any,userId:string,chatId:string) {
     const settingKey = "sandbox:" + chatId;
     const now = Date.now();
     await db.$transaction(async tx => {
-      await tx.$queryRawUnsafe("SELECT pg_advisory_xact_lock(hashtext($1))", userId);
+      await tx.$queryRawUnsafe("SELECT pg_advisory_xact_lock(hashtext($1))::text", userId);
       const rows = await tx.userSetting.findMany({ where: { userId, key: { startsWith: "sandbox:" } }, select: { key: true, value: true } });
       const active = rows.filter(row => {
         try { const state = JSON.parse(row.value); return state?.active === true && Number(state.lastUsed) > now - 15 * 60 * 1000; }
